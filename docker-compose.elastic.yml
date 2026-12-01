@@ -16,7 +16,7 @@ services:
       timeout: 10s
       retries: 30
       start_period: 30s
-    mem_limit: 1g
+    mem_limit: 1200m                     # heap 512m + hors heap + cache : ~975 Mo mesurés, 1g était trop juste
 
   kibana:
     image: kibana:8.19.26

@@ -83,12 +83,12 @@ Paquets Python épinglés : FastAPI 0.165.0, Uvicorn 0.55.0, httpx 0.29.0, psyco
 | documents | 160m | 64 Mo | 73 Mo |
 | loadgen | 96m | 27 Mo | 24 Mo |
 | chaos (ponctuel) | 64m | 0 (`run --rm`) | 0 |
-| elasticsearch | 1g | – | 973 Mo ² |
+| elasticsearch | 1200m | – | 973 Mo ² |
 | kibana | 700m | – | 608 Mo |
-| **Total** | **2 984 Mo sans Elastic / 4 684 Mo avec** | **≈ 1,5 Go** (limite fixée : 3 Go) | **≈ 2,9 Go** (limite fixée : 5 Go) |
+| **Total** | **2 984 Mo sans Elastic / 4 884 Mo avec** | **≈ 1,5 Go** (limite fixée : 3 Go) | **≈ 2,9 Go** (limite fixée : 5 Go) |
 
 ¹ Mesure prise après 25 min de fonctionnement. La mémoire de lgtm croît pendant la première demi-heure : environ 700 Mo à froid, puis 1,1 Go. C'est ce qui a conduit à relever sa limite de 1 500 à 1 800 Mo, et à baisser gateway et dossiers de 192 à 160 Mo pour garder une somme des limites sous 3 Go. Environ la moitié de cette mémoire est du cache de fichiers récupérable (`memory.stat` : `anon` ≈ 735 Mo, `file` ≈ 670 Mo).
-² Elasticsearch flirte avec sa limite d'1 Go : 512 Mo de heap JVM, plus la mémoire hors heap, plus le cache de fichiers. Aucun OOM n'a été observé pendant les tests. Si cela arrive sur une machine, monter `mem_limit` à 1200m : le total des limites reste sous 5 Go.
+² Elasticsearch consomme 512 Mo de heap JVM, plus la mémoire hors heap, plus le cache de fichiers. Avec la limite initiale d'1 Go, il tournait à 973 Mo, soit presque à la limite. Elle a donc été relevée à 1 200 Mo pour garder une marge, et le total des limites reste sous 5 Go.
 
 Autres mesures :
 
