@@ -4,6 +4,7 @@ import { chromium } from "playwright-core";
 import { execSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { speak } from "./tts.mjs";
 
 export const HERE = import.meta.dirname;
 export const ROOT = path.resolve(HERE, "../..");
@@ -109,6 +110,15 @@ export class Stage {
     this.termLines = [];
     this.t0 = t0;
     this.cuts = [];
+    this.voice = [];
+  }
+
+  /** Lance la narration d'un texte maintenant ; renvoie sa durée (ms). */
+  narrate(text) {
+    if (process.env.NO_VOICE) return 0;
+    const v = speak(text);
+    this.voice.push({ t: this.#now() / 1000, file: v.file });
+    return v.duration * 1000;
   }
 
   #now() { return Date.now() - this.t0; }
@@ -147,14 +157,16 @@ export class Stage {
   /** Affiche un sous-titre, puis le laisse lisible le temps nécessaire. */
   async say(text, { kicker, hold } = {}) {
     await this.#set({ caption: { text, kicker } });
-    await sleep(hold ?? Math.max(2800, 1000 + text.length * 48));
+    const speech = this.narrate(text);
+    await sleep(Math.max(hold ?? 0, speech + 600, speech ? 0 : 2800));
   }
 
   async hideCaption() { await this.#set({ caption: null }); }
 
   async card(title, { kicker, sub, hold = 4500 } = {}) {
     await this.#set({ card: { title, kicker, sub }, caption: null, spot: null });
-    await sleep(hold);
+    const speech = this.narrate(sub ? `${title}. ${sub}` : title);
+    await sleep(Math.max(Math.min(hold, 2500), speech + 700));
   }
 
   async hideCard() { await this.#set({ card: null }); }
@@ -185,15 +197,23 @@ export class Stage {
       await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
       await sleep(settle);
     });
+    await this.#clearToasts();
     if (cover) await this.hideCard();
   }
 
   /** Page HTML locale (diff de code, fiche SLO…). */
   async html(body, { css = "" } = {}) {
+    await this.#clearToasts();
     await this.page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
       body{margin:0;background:#111217;color:#e6e9f0;font-family:"Segoe UI",Arial,sans-serif;}${css}</style></head>
       <body>${body}</body></html>`);
     await this.page.evaluate(() => window.__demo?.set({ zoom: null }));
+    await this.#clearToasts();
+  }
+
+  /** Retire les notifications d'erreur de Grafana (ex. « 404 Not Found »), qui traînent par-dessus la scène. */
+  async #clearToasts() {
+    await this.page.evaluate(() => document.querySelectorAll('[data-testid="data-testid Alert error"]').forEach((e) => e.remove())).catch(() => {});
   }
 
   /** Affiche des fichiers de code : [{ title, label?, lines }]. Chaque ligne a l'id L<i>. */
@@ -299,6 +319,7 @@ export async function clip(name, scene) {
   const video = await page.video().path();
   fs.renameSync(video, path.join(CLIPS, `${name}.webm`));
   fs.writeFileSync(path.join(CLIPS, `${name}.cuts.json`), JSON.stringify(stage.cuts));
+  fs.writeFileSync(path.join(CLIPS, `${name}.voice.json`), JSON.stringify(stage.voice));
   fs.rmSync(tmp, { recursive: true, force: true });
   log(`■ clip ${name} enregistré`);
 }

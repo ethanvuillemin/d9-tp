@@ -60,6 +60,43 @@ function assemble(key) {
     path.join(OUT, file)];
   log(`assemblage ${file} (${inputs.length} clips)`);
   execFileSync("ffmpeg", args, { stdio: "inherit" });
+  addNarration(path.join(OUT, file), inputs);
+}
+
+const probe = (f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }));
+
+/** Instant (s) dans la vidéo finale d'un instant t du clip, une fois les coupes retirées. */
+function finalTime(segs, t) {
+  let acc = 0;
+  for (const [a, z] of segs) {
+    if (t < Number(a)) return acc;
+    if (z == null || t <= Number(z)) return acc + (t - Number(a));
+    acc += Number(z) - Number(a);
+  }
+  return acc;
+}
+
+/** Mixe la narration (un fichier par phrase, placé à son instant) dans la vidéo, sans la ré-encoder. */
+function addNarration(videoFile, inputs) {
+  const voices = [];
+  let offset = 0;
+  for (const webm of inputs) {
+    const segs = keptSegments(webm);
+    const voiceFile = webm.replace(/\.webm$/, ".voice.json");
+    const events = fs.existsSync(voiceFile) ? JSON.parse(fs.readFileSync(voiceFile, "utf8")) : [];
+    for (const e of events) voices.push({ file: e.file, at: offset + finalTime(segs, e.t) });
+    const total = probe(webm);
+    offset += segs.reduce((n, [a, z]) => n + (z == null ? total : Number(z)) - Number(a), 0);
+  }
+  if (!voices.length) return;
+  const delays = voices.map((v, i) => `[${i + 1}:a]adelay=${Math.round(v.at * 1000)}:all=1[a${i}]`).join(";");
+  const mix = `${voices.map((_, i) => `[a${i}]`).join("")}amix=inputs=${voices.length}:normalize=0:dropout_transition=0,loudnorm=I=-16:TP=-1.5:LRA=11,apad[aout]`;
+  const tmp = videoFile.replace(/\.mp4$/, ".voice.mp4");
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", videoFile, ...voices.flatMap((v) => ["-i", v.file]),
+    "-filter_complex", `${delays};${mix}`, "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+    "-t", String(probe(videoFile)), "-movflags", "+faststart", tmp], { stdio: "inherit" });
+  fs.renameSync(tmp, videoFile);
+  log(`narration ajoutée : ${voices.length} phrases`);
 }
 
 const keys = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(VIDEOS);
