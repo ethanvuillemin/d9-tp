@@ -71,7 +71,7 @@ def relay(response: httpx.Response) -> JSONResponse:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 

@@ -41,7 +41,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
       lgtm: { condition: service_healthy }
-    mem_limit: 200m
+    mem_limit: 256m
 
   postgres:
     image: postgres:16.16-alpine
@@ -80,3 +80,27 @@ services:
       postgres: { condition: service_healthy }
     restart: "no"            # scénario « perte d'un serveur » : il doit rester tombé
     mem_limit: 160m          # scénario fuite mémoire : doit finir OOMKilled
+
+  loadgen:
+    build: ./tools/loadgen
+    image: notadesk-loadgen:local
+    environment: { TARGET: http://gateway:8080, RPS: "${LOAD_RPS:-8}" }
+    depends_on:
+      gateway: { condition: service_healthy }
+    mem_limit: 96m
+
+  chaos:
+    build: ./tools/chaos
+    image: notadesk-chaos:local
+    profiles: ["tools"]
+    environment:
+      CHAOS_TOKEN: ${CHAOS_TOKEN:-formation}
+      GRAFANA_URL: http://lgtm:3000
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-formation}
+    volumes:
+      - chaos-state:/state
+      - ./tests:/tests:ro
+    mem_limit: 64m
+
+volumes:
+  chaos-state:

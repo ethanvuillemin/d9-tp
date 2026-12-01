@@ -93,13 +93,14 @@ def _check_token(token: str | None) -> None:
 def build_router(state: ChaosState) -> APIRouter:
     router = APIRouter()
 
+    # async : ces routes ne doivent pas attendre un thread libre (service saturé).
     @router.get("/admin/chaos")
-    def get_chaos(x_chaos_token: str | None = Header(default=None)) -> dict[str, Any]:
+    async def get_chaos(x_chaos_token: str | None = Header(default=None)) -> dict[str, Any]:
         _check_token(x_chaos_token)
         return state.snapshot()
 
     @router.post("/admin/chaos")
-    def post_chaos(body: ChaosRequest, x_chaos_token: str | None = Header(default=None)) -> dict[str, Any]:
+    async def post_chaos(body: ChaosRequest, x_chaos_token: str | None = Header(default=None)) -> dict[str, Any]:
         _check_token(x_chaos_token)
         if body.reset:
             state.reset()

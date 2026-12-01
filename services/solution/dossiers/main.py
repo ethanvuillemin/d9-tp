@@ -49,15 +49,19 @@ def _on_saturation(enabled: bool, _params: dict[str, Any]) -> None:
 
 
 def leak_connection_if_saturating() -> None:
-    """Bug simulé : un chemin de code ouvre une connexion par requête et l'oublie."""
+    """Bug simulé : un chemin de code contourne le pool, ouvre une connexion à
+    chaque requête et en oublie une par seconde. Quand Postgres est plein,
+    l'ouverture échoue (« too many clients ») et la requête part en 503."""
     global _last_leak
     if not chaos_state.is_on("saturation"):
         return
+    conn = psycopg.connect(db.DATABASE_URL, connect_timeout=3)
     with _leak_lock:
-        if time.monotonic() - _last_leak < SATURATION_LEAK_INTERVAL_S:
+        if time.monotonic() - _last_leak >= SATURATION_LEAK_INTERVAL_S:
+            _last_leak = time.monotonic()
+            _leaked.append(conn)
             return
-        _last_leak = time.monotonic()
-        _leaked.append(psycopg.connect(db.DATABASE_URL))
+    conn.close()
 
 
 app = FastAPI(title="NotaDesk dossiers")
@@ -82,7 +86,7 @@ SELECT_DOSSIER = """
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
+async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
