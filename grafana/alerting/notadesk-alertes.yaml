@@ -1,0 +1,91 @@
+# Deux règles d'alerte d'exemple, pour la discussion sur la fatigue d'alerte.
+# Provisionnées dans /otel-lgtm/grafana/conf/provisioning/alerting/ (format
+# « file provisioning » de Grafana Alerting).
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: notadesk-exemples
+    folder: NotaDesk
+    interval: 1m
+    rules:
+      # -----------------------------------------------------------------------
+      # MAUVAISE alerte : elle porte sur une CAUSE possible (CPU), pas sur ce
+      # que vit l'utilisateur. Elle sonne pendant un pic de génération PDF qui
+      # ne gêne personne, et reste muette pendant une cascade de timeouts où
+      # le CPU est au repos.
+      # -----------------------------------------------------------------------
+      - uid: notadesk-cpu-80
+        title: "[Mauvaise] CPU d'un conteneur > 80 %"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: max by (container_name) (rate(container_cpu_usage_nanoseconds_total{container_name=~"d9-tp-.*"}[2m]) / 1e7)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [80] }
+        for: 2m
+        noDataState: OK
+        execErrState: OK
+        labels: { severity: page, exemple: mauvaise }
+        annotations:
+          summary: "CPU de {{ $labels.container_name }} au-dessus de 80 %"
+          description: >-
+            Alerte sur une cause. Question pour l'atelier : un utilisateur
+            souffre-t-il quand elle se déclenche ? Et quand il souffre, se
+            déclenche-t-elle ?
+
+      # -----------------------------------------------------------------------
+      # BONNE alerte : elle porte sur un SYMPTÔME (les utilisateurs reçoivent
+      # des erreurs) et sur la vitesse de consommation du budget d'erreur.
+      # Burn rate multi-fenêtres (méthode du SRE Workbook) : SLO 99,5 %,
+      # budget = 0,5 %. Un burn rate de 14,4 sur 1 h consomme 2 % du budget
+      # mensuel en une heure. La fenêtre de 5 min évite d'alerter sur un
+      # incident déjà terminé.
+      # -----------------------------------------------------------------------
+      - uid: notadesk-burn-rate
+        title: "[Bonne] Budget d'erreur de la gateway consommé trop vite"
+        condition: E
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                (sum(rate(http_server_request_duration_seconds_count{service_name="gateway", http_response_status_code=~"5.."}[1h]))
+                / sum(rate(http_server_request_duration_seconds_count{service_name="gateway"}[1h]))) / 0.005
+          - refId: B
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: B
+              instant: true
+              expr: >-
+                (sum(rate(http_server_request_duration_seconds_count{service_name="gateway", http_response_status_code=~"5.."}[5m]))
+                / sum(rate(http_server_request_duration_seconds_count{service_name="gateway"}[5m]))) / 0.005
+          - refId: E
+            datasourceUid: __expr__
+            model:
+              refId: E
+              type: math
+              expression: "$A > 14.4 && $B > 14.4"
+        for: 2m
+        noDataState: OK
+        execErrState: OK
+        labels: { severity: page, exemple: bonne }
+        annotations:
+          summary: "La gateway consomme son budget d'erreur 14 fois trop vite"
+          description: >-
+            Burn rate 1 h et 5 min > 14,4 pour un SLO de disponibilité de
+            99,5 %. Les utilisateurs reçoivent des erreurs : agir maintenant.
