@@ -31,12 +31,15 @@ from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.view import ExplicitBucketHistogramAggregation, View
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 # Attributs standard d'un LogRecord Python : tout le reste vient de `extra=`.
 _STANDARD_LOG_ATTRS = frozenset(vars(logging.makeLogRecord({})).keys()) | {"message", "asctime"}
+
+HTTP_DURATION_BUCKETS_S = (0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.3, 0.5, 0.75, 1, 2.5, 5, 7.5, 10)
 
 
 class JsonFormatter(logging.Formatter):
@@ -72,7 +75,13 @@ def _setup_traces(resource: Resource) -> None:
 
 def _setup_metrics(resource: Resource) -> None:
     reader = PeriodicExportingMetricReader(OTLPMetricExporter())
-    metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))
+    # Seuils par défaut + 0,3 s, pour pouvoir écrire le SLI « réponse en moins
+    # de 300 ms » de l'atelier 2 (..._bucket{le="0.3"}).
+    http_buckets = View(
+        instrument_name="http.server.request.duration",
+        aggregation=ExplicitBucketHistogramAggregation(HTTP_DURATION_BUCKETS_S),
+    )
+    metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader], views=[http_buckets]))
 
 
 def _setup_logs(resource: Resource) -> None:

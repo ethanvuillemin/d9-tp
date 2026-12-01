@@ -126,5 +126,5 @@ def render_pdf(document_id: int) -> dict[str, Any]:
         span.set_attribute("notadesk.pdf.pages", pages)
     pdf_generes.add(1)
     log.info("PDF généré", extra={"document_id": document_id, "pages": pages,
-                                  "duree_ms": round((time.perf_counter() - started) * 1000)})
+                                  "duration_ms": round((time.perf_counter() - started) * 1000)})
     return {"document_id": document_id, "pages": pages, "empreinte": empreinte}

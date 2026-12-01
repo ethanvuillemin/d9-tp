@@ -95,6 +95,8 @@ L'instrumentation FastAPI produit **automatiquement** l'histogramme `http.server
 | **E**rrors | idem avec `http_response_status_code=~"5.."`, divisé par le débit |
 | **D**uration | `histogram_quantile(0.95, sum by (le, service_name) (rate(..._bucket[1m])))` |
 
+> **Seuils de l'histogramme** : `_setup_metrics` ajoute une *View* qui reprend les seuils par défaut et ajoute **0,3 s**. Sans elle, il n'existe pas de bucket `le="0.3"` (on passe de 0,25 à 0,5), et le SLI de latence de l'atelier 2 (« réponse en moins de 300 ms ») ne peut pas s'écrire.
+
 > `OTEL_SEMCONV_STABILITY_OPT_IN=http` active les noms de conventions sémantiques **stables** (`http.server.request.duration` en secondes). Sans cette variable, on obtient l'ancien `http.server.duration` en millisecondes.
 
 ## Étape 5 — Des logs structurés et corrélés
@@ -116,7 +118,7 @@ On remplace les `print()` par le module `logging`, avec des **champs** plutôt q
 
 > Le message reste **constant** (« appel amont en échec ») et les détails vont dans des champs. On peut alors compter, grouper et filtrer. Un message qui contient des valeurs n'est pas groupable.
 
-La gateway reçoit aussi un **log d'accès** (middleware `access_log`) : une ligne « requête API traitée » par appel, avec `method`, `path`, `status` et `duree_ms`. Elle est émise *à l'intérieur* du span serveur et porte donc le `trace_id`. Sans elle, le bouton « Related logs » d'une trace qui s'est bien passée ne trouverait rien côté gateway.
+La gateway reçoit aussi un **log d'accès** (middleware `access_log`) : une ligne « requête API traitée » par appel, avec `method`, `path`, `status` et `duration_ms`. Elle est émise *à l'intérieur* du span serveur et porte donc le `trace_id`. Sans elle, le bouton « Related logs » d'une trace qui s'est bien passée ne trouverait rien côté gateway.
 
 ## Étape 6 — Des spans métier
 
@@ -125,10 +127,12 @@ L'auto-instrumentation voit le HTTP et le SQL, pas le métier. On ajoute des spa
 ```python
 tracer = trace.get_tracer("notadesk.dossiers")
 
-with tracer.start_as_current_span("recherche_dossiers") as span:
-    span.set_attribute("notadesk.recherche.longueur_terme", len(q))
+with tracer.start_as_current_span("search") as span:
+    span.set_attribute("dossier.query", q)
     ...
-    span.set_attribute("notadesk.recherche.resultats", len(results))
+    span.set_attribute("dossier.results", len(results))
+    if not results:
+        span.add_event("aucun résultat")
 ```
 
 Il y en a un autre dans `documents` : le span `generation_pdf`, avec l'attribut `notadesk.pdf.pages`.

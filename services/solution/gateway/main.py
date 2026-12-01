@@ -52,7 +52,7 @@ async def access_log(request: Request, call_next):
         log.info(
             "requête API traitée",
             extra={"method": request.method, "path": request.url.path, "status": response.status_code,
-                   "duree_ms": round((time.perf_counter() - started) * 1000)},
+                   "duration_ms": round((time.perf_counter() - started) * 1000)},
         )
     return response
 

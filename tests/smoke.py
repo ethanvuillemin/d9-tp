@@ -171,8 +171,8 @@ def mystery_check(_since: float) -> bool:
 
 SCENARIOS: dict[str, tuple[Callable[[], Any], str, Callable[[float], bool], Callable[[], Any]]] = {
     "latency": (lambda: chaos.toggle("latency", "on"),
-                "spans `recherche_dossiers` > 800 ms dans Tempo",
-                lambda s: tempo_count('{name="recherche_dossiers" && duration > 800ms}', s) > 0, chaos.reset),
+                "spans `search` > 800 ms dans Tempo",
+                lambda s: tempo_count('{name="search" && duration > 800ms}', s) > 0, chaos.reset),
     "errors": (lambda: chaos.toggle("errors", "on"),
                "réponses 503 de documents dans Prometheus",
                lambda s: http_count("documents", "503", s) > 0, chaos.reset),

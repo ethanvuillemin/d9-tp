@@ -100,8 +100,8 @@ def list_dossiers(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, g
 @app.get("/dossiers/recherche")
 def search_dossiers(q: str = Query(..., min_length=2, max_length=100), limit: int = Query(20, ge=1, le=50)) -> list[dict[str, Any]]:
     leak_connection_if_saturating()
-    with tracer.start_as_current_span("recherche_dossiers") as span:
-        span.set_attribute("notadesk.recherche.longueur_terme", len(q))
+    with tracer.start_as_current_span("search") as span:
+        span.set_attribute("dossier.query", q)
         if chaos_state.is_on("latency"):
             time.sleep(random.uniform(LATENCY_MIN_S, LATENCY_MAX_S))
         pattern = f"%{q}%"
@@ -118,7 +118,9 @@ def search_dossiers(q: str = Query(..., min_length=2, max_length=100), limit: in
                 dossier = conn.execute(SELECT_DOSSIER + " WHERE d.id = %s", (row["id"],)).fetchone()
                 rdv = conn.execute("SELECT count(*) AS n FROM rendez_vous WHERE dossier_id = %s", (row["id"],)).fetchone()
                 results.append({**dossier, "nb_rendez_vous": rdv["n"]})
-        span.set_attribute("notadesk.recherche.resultats", len(results))
+        span.set_attribute("dossier.results", len(results))
+        if not results:
+            span.add_event("aucun résultat")
     recherches.add(1, {"resultat": "vide" if not results else "non_vide"})
     log.info("recherche de dossiers", extra={"terme": q, "resultats": len(results)})
     return results

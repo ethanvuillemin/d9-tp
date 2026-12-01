@@ -28,7 +28,7 @@ Grafana : http://localhost:3000. Les visiteurs sont **Editor** en anonyme. Le co
 - **Ce qu'on voit** :
   - *Vue service* : la p95 et la p99 de `dossiers` et de `gateway` grimpent, mais la p50 bouge peu, car la recherche ne représente que 20 % du trafic. C'est un bon support pour expliquer que la moyenne ment.
   - Panneau *Traces en erreur ou lentes* : des traces `GET /api/dossiers` de plus d'1 s.
-  - Dans la trace, le span `recherche_dossiers` est long **avant** le premier `SELECT`. Le temps n'est donc pas passé en base.
+  - Dans la trace, le span `search` est long **avant** le premier `SELECT`. Le temps n'est donc pas passé en base.
 - **Cause racine** : une attente dans le code de la recherche (`dossiers/main.py`, `search_dossiers`).
 - **Piège pédagogique** : le N+1 (une quarantaine de `SELECT` par recherche) est visible dans la même trace. Il est réel mais n'explique pas la latence ajoutée. Faire distinguer « bizarre » et « cause ».
 
