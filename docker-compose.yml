@@ -22,13 +22,17 @@ services:
       - ./grafana/dashboards.provider.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/notadesk.yaml:ro
       - ./grafana/dashboards:/otel-lgtm/grafana/conf/provisioning/dashboards/notadesk:ro
       - ./grafana/alerting:/otel-lgtm/grafana/conf/provisioning/alerting:ro
+      # Grafana 13 télécharge ses plugins de datasources au démarrage (~450 Mo) :
+      # on les garde dans un volume pour ne les télécharger qu'une fois.
+      # Métriques, logs et traces restent volontairement éphémères.
+      - lgtm-plugins:/data/grafana/plugins
     healthcheck:
       test: ["CMD", "/otel-lgtm/docker/healthcheck.sh"]
       interval: 10s
       timeout: 5s
       retries: 30
       start_period: 30s
-    mem_limit: 1500m
+    mem_limit: 1800m
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.166.0
@@ -61,7 +65,7 @@ services:
     image: notadesk-gateway:${APP_VARIANT:-solution}
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: gateway, SERVICE_VERSION: "1.4.0", PORT: "8080" }
     ports: ["${BIND_ADDR:-127.0.0.1}:8080:8080"]
-    mem_limit: 192m
+    mem_limit: 160m
 
   dossiers:
     build: { <<: *app-build, args: { SERVICE: dossiers } }
@@ -70,7 +74,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
-    mem_limit: 192m
+    mem_limit: 160m
 
   documents:
     build: { <<: *app-build, args: { SERVICE: documents } }
@@ -106,3 +110,4 @@ services:
 
 volumes:
   chaos-state:
+  lgtm-plugins:

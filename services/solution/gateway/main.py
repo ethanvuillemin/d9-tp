@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
 import anyio
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from common import chaos, telemetry
@@ -39,6 +40,21 @@ app = FastAPI(title="NotaDesk gateway", lifespan=lifespan)
 chaos_state = chaos.ChaosState("gateway", supported=set())
 chaos.install(app, chaos_state)
 telemetry.instrument_app(app)
+
+
+@app.middleware("http")
+async def access_log(request: Request, call_next):
+    """Une ligne de log par requête API, émise DANS le span serveur : elle porte
+    donc le trace_id, et le bouton « Related logs » d'une trace la retrouve."""
+    started = time.perf_counter()
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        log.info(
+            "requête API traitée",
+            extra={"method": request.method, "path": request.url.path, "status": response.status_code,
+                   "duree_ms": round((time.perf_counter() - started) * 1000)},
+        )
+    return response
 
 client = httpx.Client(timeout=UPSTREAM_TIMEOUT_S)
 

@@ -13,7 +13,7 @@ Vous allez faire tourner sur votre poste **NotaDesk**, une petite application fi
 | CPU | 2 cœurs | 4 cœurs |
 | Logiciel | Docker Desktop 4.x (Windows / macOS) ou Docker Engine 24+ avec le plugin Compose v2 (Linux) | |
 
-Mesuré : environ 1,1 Go de RAM réellement utilisée sans Elastic, et environ 2,8 Go avec. Voir `ARCHITECTURE.md`.
+Mesuré : environ 1,5 Go de RAM réellement utilisée sans Elastic, et environ 2,9 Go avec. Voir `ARCHITECTURE.md`.
 
 ## Installation en 5 étapes
 

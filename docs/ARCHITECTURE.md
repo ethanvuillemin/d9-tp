@@ -16,7 +16,7 @@ Chaque tag a été vérifié sur Docker Hub, avec des manifestes **amd64 et arm6
 
 | Service | Image | Notes |
 |---|---|---|
-| lgtm | `grafana/otel-lgtm:0.41.2` | Grafana 13.3.1, Prometheus 3.16, Loki 3.7.10, Tempo 3.1.1, Pyroscope 2.4.4 |
+| lgtm | `grafana/otel-lgtm:0.41.2` | Grafana 13.3.1, Prometheus 3.16, Loki 3.7.10, Tempo 3.1.1, Pyroscope 2.4.4. Volume `lgtm-plugins` pour les plugins Grafana téléchargés au démarrage |
 | otel-collector | `otel/opentelemetry-collector-contrib:0.166.0` | |
 | postgres | `postgres:16.16-alpine` | |
 | redis | `redis:7.4.12-alpine` | |
@@ -52,7 +52,9 @@ Paquets Python épinglés : FastAPI 0.165.0, Uvicorn 0.55.0, httpx 0.29.0, psyco
 9. **Gateway limitée à 20 threads de travail** (`GATEWAY_WORKER_THREADS`). La cascade déborde alors réellement sur les routes qui n'appellent pas `documents`.
 10. **Endpoints `/admin/chaos` et `/health` asynchrones**. Ils restent joignables quand tous les threads sont bloqués (cascade, crash), sinon `chaos status` et `reset` deviendraient inutilisables pendant l'incident.
 11. **Service `kibana-setup`** (surcouche Elastic) : une tâche ponctuelle crée les data views Kibana. Elle réutilise l'image Elasticsearch, sans image supplémentaire.
-12. **`OTEL_METRIC_EXPORT_INTERVAL=10000`** (60 s par défaut) et **`OTEL_SEMCONV_STABILITY_OPT_IN=http`** (noms de métriques HTTP stables, en secondes).
+12. **Volume `lgtm-plugins`** sur `/data/grafana/plugins`. Grafana 13 télécharge ses plugins de datasources au démarrage : on ne les télécharge qu'une fois, ce qui compte avec un réseau d'entreprise. Métriques, logs, traces et annotations restent éphémères.
+13. **Log d'accès dans la gateway** (variante `solution`) : une ligne par requête API, émise dans le span. Sans lui, le bouton « Related logs » d'une trace réussie ne trouve rien, car la gateway ne journalise rien quand tout va bien.
+14. **`OTEL_METRIC_EXPORT_INTERVAL=10000`** (60 s par défaut) et **`OTEL_SEMCONV_STABILITY_OPT_IN=http`** (noms de métriques HTTP stables, en secondes).
 
 ## Choix de conception des scénarios
 
@@ -70,7 +72,30 @@ Paquets Python épinglés : FastAPI 0.165.0, Uvicorn 0.55.0, httpx 0.29.0, psyco
 
 `mem_limit` est fixé sur chaque service. Le tableau ci-dessous compare ces limites à la consommation réelle, mesurée avec `docker stats --no-stream` sous charge normale (8 req/s), sur Windows 10, Docker Desktop 28.5.1 et WSL 2 :
 
-<!-- MESURES_RAM -->
+| Service | `mem_limit` | Mesuré sans Elastic | Mesuré avec Elastic |
+|---|---|---|---|
+| lgtm | 1800m | 1 131 Mo ¹ | 942 Mo |
+| otel-collector | 256m | 101 Mo | 89 Mo |
+| postgres | 256m | 60 Mo | 56 Mo |
+| redis | 96m | 10 Mo | 10 Mo |
+| gateway | 160m | 66 Mo | 78 Mo |
+| dossiers | 160m | 71 Mo | 71 Mo |
+| documents | 160m | 64 Mo | 73 Mo |
+| loadgen | 96m | 27 Mo | 24 Mo |
+| chaos (ponctuel) | 64m | 0 (`run --rm`) | 0 |
+| elasticsearch | 1g | – | 973 Mo ² |
+| kibana | 700m | – | 608 Mo |
+| **Total** | **2 984 Mo sans Elastic / 4 684 Mo avec** | **≈ 1,5 Go** (limite fixée : 3 Go) | **≈ 2,9 Go** (limite fixée : 5 Go) |
+
+¹ Mesure prise après 25 min de fonctionnement. La mémoire de lgtm croît pendant la première demi-heure : environ 700 Mo à froid, puis 1,1 Go. C'est ce qui a conduit à relever sa limite de 1 500 à 1 800 Mo, et à baisser gateway et dossiers de 192 à 160 Mo pour garder une somme des limites sous 3 Go. Environ la moitié de cette mémoire est du cache de fichiers récupérable (`memory.stat` : `anon` ≈ 735 Mo, `file` ≈ 670 Mo).
+² Elasticsearch flirte avec sa limite d'1 Go : 512 Mo de heap JVM, plus la mémoire hors heap, plus le cache de fichiers. Aucun OOM n'a été observé pendant les tests. Si cela arrive sur une machine, monter `mem_limit` à 1200m : le total des limites reste sous 5 Go.
+
+Autres mesures :
+
+- **Démarrage** : `lgtm` est *healthy* en 18 à 24 s. La stack complète répond en moins d'1 min une fois les images présentes. Elastic ajoute 1 à 2 min (Kibana est lent à démarrer).
+- **Fuite mémoire** : OOMKill (`exit 137`, `OOMKilled=true`) **5 min 40 s** après `chaos memleak on`.
+- **Smoke test complet** : environ 4 min, 9 vérifications sur 9 réussies (socle et 8 scénarios).
+- **Alertes** : pendant `chaos cascade on`, la règle « [Bonne] Budget d'erreur » passe en *Pending* en moins de 30 s, puis en *Firing* en 3 à 4 min (`for: 2m`). La règle « [Mauvaise] CPU > 80 % » reste *inactive* pendant toute la cascade.
 
 ## Ports
 

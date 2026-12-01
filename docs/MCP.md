@@ -19,7 +19,7 @@ Ou, au choix : `tools/mcp/create-token.ps1` (Windows), `tools/mcp/create-token.s
 
 La commande crée (ou réutilise) le service account `claude-mcp-lecture` au rôle Viewer. Elle affiche un **nouveau token** `glsa_…` à chaque exécution. Copiez-le : Grafana ne le réaffichera pas.
 
-> Les données de Grafana ne sont pas persistées (`lgtm` n'a pas de volume). Après un `docker compose down`, ou un redémarrage de `lgtm`, il faut recréer le token.
+> Les données de Grafana ne sont pas persistées : seul le dossier des plugins a un volume. Après un `docker compose down`, ou un redémarrage de `lgtm`, il faut recréer le token.
 
 ## 2. Pourquoi lancer le serveur dans le réseau Docker du TP
 

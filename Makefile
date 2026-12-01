@@ -25,7 +25,7 @@ status:        ## État des services et scénarios
 incident:      ## Lance un scénario : make incident S=cascade (ou S="deploy gateway 1.5.0 --bad")
 	$(CHAOS) $(S) $(if $(filter latency errors cascade saturation memleak,$(S)),on,)
 
-smoke:         ## Test de bout en bout de tous les scénarios (~15 min)
+smoke:         ## Test de bout en bout de tous les scénarios (~5 min)
 	$(CHAOS) smoke
 
 mcp-token:     ## Crée un token Grafana « Viewer » pour le serveur MCP

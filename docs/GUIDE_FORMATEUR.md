@@ -9,14 +9,14 @@ Toutes les commandes se lancent depuis le dossier du TP. `make <cible>` est un r
 | État des scénarios | `docker compose run --rm chaos status` |
 | Tout désactiver | `docker compose run --rm chaos reset` |
 | Relancer un service tombé | `docker compose up -d documents` |
-| Test complet | `docker compose run --rm chaos smoke` (environ 12 min) |
+| Test complet | `docker compose run --rm chaos smoke` (environ 5 min) |
 | Test d'un scénario | `docker compose run --rm chaos smoke cascade` |
 
 Grafana : http://localhost:3000. Les visiteurs sont **Editor** en anonyme. Le compte `admin` a pour mot de passe `formation`, modifiable via `GRAFANA_ADMIN_PASSWORD`.
 
 > **Avant chaque session** : lancez `chaos reset`, puis attendez 5 minutes de trafic normal. Les graphes ont ainsi une ligne de base avant l'incident.
 
-> **Données perdues au redémarrage** : `lgtm` n'a pas de volume. Un `docker compose restart lgtm` ou un `down` efface métriques, logs, traces, annotations et tokens MCP. C'est voulu : chaque groupe repart d'un état propre.
+> **Données perdues au redémarrage** : la télémétrie de `lgtm` n'est pas persistée, seuls les plugins Grafana le sont (volume `lgtm-plugins`). Un `docker compose restart lgtm` ou un `down` efface métriques, logs, traces, annotations et tokens MCP. C'est voulu : chaque groupe repart d'un état propre.
 
 ---
 

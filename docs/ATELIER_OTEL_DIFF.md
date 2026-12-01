@@ -7,7 +7,7 @@ Les participants partent de `services/start/`, où l'application fonctionne mais
 git diff --no-index services/start services/solution
 ```
 
-Le diff contient **un fichier nouveau** (`common/telemetry.py`, environ 120 lignes) et **quelques lignes par service**. Il n'y a ni agent, ni `opentelemetry-instrument`, ni magie cachée. Les fichiers `common/chaos.py`, `common/db.py` et `Dockerfile` sont identiques dans les deux variantes.
+Le diff contient **un fichier nouveau** (`common/telemetry.py`, 110 lignes) et **quelques lignes par service**. Il n'y a ni agent, ni `opentelemetry-instrument`, ni magie cachée. Les fichiers `common/chaos.py`, `common/db.py` et `Dockerfile` sont identiques dans les deux variantes.
 
 Pour basculer d'une variante à l'autre :
 
@@ -115,6 +115,8 @@ On remplace les `print()` par le module `logging`, avec des **champs** plutôt q
 - `JsonFormatter` écrit le même log en JSON sur stdout, pour `docker compose logs`.
 
 > Le message reste **constant** (« appel amont en échec ») et les détails vont dans des champs. On peut alors compter, grouper et filtrer. Un message qui contient des valeurs n'est pas groupable.
+
+La gateway reçoit aussi un **log d'accès** (middleware `access_log`) : une ligne « requête API traitée » par appel, avec `method`, `path`, `status` et `duree_ms`. Elle est émise *à l'intérieur* du span serveur et porte donc le `trace_id`. Sans elle, le bouton « Related logs » d'une trace qui s'est bien passée ne trouverait rien côté gateway.
 
 ## Étape 6 — Des spans métier
 
