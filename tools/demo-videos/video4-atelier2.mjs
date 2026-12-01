@@ -1,6 +1,6 @@
 // Vidéo 4 — Corrigé de l'atelier 2 : votre premier SLO (fiche, SLI, dashboard, alerte).
 import path from "node:path";
-import { chaos, clip, dashUrl, exploreUrl, GRAFANA, log, main, offCamera, ROOT, sleep } from "./lib.mjs";
+import { chapters, chaos, clip, dashUrl, exploreUrl, GRAFANA, log, main, offCamera, ROOT, sleep } from "./lib.mjs";
 
 const M = "http_server_request_duration_seconds";
 const SEL = 'service_name="gateway", http_route="/api/dossiers"';
@@ -42,6 +42,8 @@ async function waitAlert(title, wanted, timeoutMs) {
     await sleep(15_000);
   }
 }
+
+chapters(["Fiche SLO", "SLI", "Dashboard", "Alerte", "Test"], { "v4-2-fiche": 0, "v4-3-sli": 1, "v4-4-dashboard": 2, "v4-5-alerte": 3, "v4-6-errors": 4, "v4-7-errors-constat": 4, "v4-8-cascade": 4 });
 
 main(async () => {
   // ONLY_FINAL=1 : relance la cascade et ré-enregistre seulement le clip final (alerte qui sonne).

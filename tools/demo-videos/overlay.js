@@ -29,6 +29,17 @@
     #demo-ov .card .kick { font-size: 22px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #ff8833; margin-bottom: 18px; }
     #demo-ov .card h1 { font-size: 58px; line-height: 1.15; margin: 0 0 22px; font-weight: 700; }
     #demo-ov .card p { font-size: 27px; line-height: 1.5; margin: 0; color: #c9d1e3; max-width: 1150px; }
+    #demo-ov .steps { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; transition: opacity .3s; }
+    #demo-ov .steps span { padding: 6px 16px; border-radius: 999px; font-size: 15px; font-weight: 700; letter-spacing: .04em;
+      background: rgba(12,14,20,.85); color: #8d97ad; border: 1px solid rgba(255,255,255,.12); transition: all .4s; }
+    #demo-ov .steps span.done { color: #c9d1e3; }
+    #demo-ov .steps span.on { background: #ff8833; color: #111; border-color: #ff8833; transform: scale(1.08); }
+    #demo-ov .pop { animation: demoPop .45s cubic-bezier(.2,.9,.3,1.2); }
+    @keyframes demoPop { from { opacity: 0; transform: translate(-50%, 18px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+    #demo-ov .card.in h1 { animation: demoRise .6s cubic-bezier(.2,.9,.3,1) both; }
+    #demo-ov .card.in .kick { animation: demoRise .5s cubic-bezier(.2,.9,.3,1) both; }
+    #demo-ov .card.in p { animation: demoRise .7s .15s cubic-bezier(.2,.9,.3,1) both; }
+    @keyframes demoRise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
     #demo-ov .hidden { opacity: 0; }
     #demo-ov .gone { display: none; }
   `;
@@ -52,6 +63,7 @@
     el.innerHTML = `<style>${CSS}</style>
       <div class="spot gone"></div>
       <div class="term hidden"><div class="bar">PowerShell — D:\\formation\\d9-tp</div><pre></pre></div>
+      <div class="steps gone"></div>
       <div class="cap hidden"><div class="kick"></div><div class="txt"></div></div>
       <div class="card gone"><div class="kick"></div><h1></h1><p></p></div>
       <div class="cur" style="left:-50px;top:-50px"></div>`;
@@ -63,6 +75,21 @@
     const el = root();
     const cap = el.querySelector(".cap");
     cap.classList.toggle("hidden", !state.caption);
+    if (state.caption && cap.dataset.t !== state.caption.text) {
+      cap.dataset.t = state.caption.text;
+      cap.classList.remove("pop"); void cap.offsetWidth; cap.classList.add("pop");
+    }
+    if (!state.caption) cap.dataset.t = "";
+    const steps = el.querySelector(".steps");
+    steps.classList.toggle("gone", !state.steps || !!state.card);
+    if (state.steps) steps.innerHTML = state.steps.list.map((t, i) =>
+      `<span class="${i === state.steps.i ? "on" : i < state.steps.i ? "done" : ""}">${i < state.steps.i ? "✓ " : ""}${esc(t)}</span>`).join("");
+    const z = state.zoom;
+    if (document.body) {
+      document.body.style.transition = "transform .8s cubic-bezier(.4,0,.2,1)";
+      document.body.style.transformOrigin = "0 0";
+      document.body.style.transform = z ? `translate(${z.tx}px, ${z.ty}px) scale(${z.s})` : "";
+    }
     if (state.caption) {
       cap.querySelector(".kick").textContent = state.caption.kicker ?? "";
       cap.querySelector(".kick").classList.toggle("gone", !state.caption.kicker);
@@ -73,6 +100,11 @@
     if (state.term) term.querySelector("pre").innerHTML = state.term.html;
     const card = el.querySelector(".card");
     card.classList.toggle("gone", !state.card);
+    if (state.card && card.dataset.t !== state.card.title) {
+      card.dataset.t = state.card.title;
+      card.classList.remove("in"); void card.offsetWidth; card.classList.add("in");
+    }
+    if (!state.card) card.dataset.t = "";
     if (state.card) {
       card.querySelector(".kick").textContent = state.card.kicker ?? "";
       card.querySelector("h1").innerHTML = rich(state.card.title ?? "");

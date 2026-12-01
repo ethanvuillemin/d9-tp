@@ -12,6 +12,8 @@ export const CLIPS = path.join(HERE, "out", "clips");
 const VIEWPORT = { width: 1600, height: 900 };
 const OVERLAY = fs.readFileSync(path.join(HERE, "overlay.js"), "utf8");
 const DEFAULT_SETTLE_MS = 7000;
+/** Marge gardée de part et d'autre d'une coupe (ms). */
+const CUT_MARGIN_MS = 250;
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => process.stdout.write(`[${new Date().toLocaleTimeString("fr-FR")}] ${a.join(" ")}\n`);
@@ -102,9 +104,40 @@ export const dashUrl = (uid, params = "from=now-15m&to=now") => `${GRAFANA}/d/${
 
 // ---------------------------------------------------------------- Scène
 export class Stage {
-  constructor(page) {
+  constructor(page, t0 = Date.now()) {
     this.page = page;
     this.termLines = [];
+    this.t0 = t0;
+    this.cuts = [];
+  }
+
+  #now() { return Date.now() - this.t0; }
+
+  /** Exécute fn hors montage : ce temps sera coupé à l'assemblage. */
+  async offCut(fn) {
+    const a = this.#now();
+    const r = await fn();
+    const b = this.#now();
+    if (b - a > 2 * CUT_MARGIN_MS) this.cuts.push([(a + CUT_MARGIN_MS) / 1000, (b - CUT_MARGIN_MS) / 1000]);
+    return r;
+  }
+
+  /** Barre de chapitres en haut de l'écran. */
+  async steps(list, i) { await this.#set({ steps: list ? { list, i } : null }); }
+
+  /** Zoom animé centré sur un élément (null pour revenir à 1). */
+  async zoom(locator, s = 1.6) {
+    if (!locator) { await this.#set({ zoom: null, spot: null }); await sleep(900); return; }
+    await this.#set({ zoom: null });
+    const b = await this.boxOf(locator);
+    const W = VIEWPORT.width, H = VIEWPORT.height;
+    const fit = Math.min(s, (W * 0.9) / b.width, (H * 0.75) / b.height);
+    const sc = Math.max(1, fit);
+    const clamp = (v, lo) => Math.min(0, Math.max(lo, v));
+    const tx = clamp(W / 2 - sc * (b.x + b.width / 2), W * (1 - sc));
+    const ty = clamp(H * 0.44 - sc * (b.y + b.height / 2), H * (1 - sc));
+    await this.#set({ zoom: { tx, ty, s: sc }, spot: null });
+    await sleep(1000);
   }
 
   async #set(patch) {
@@ -114,7 +147,7 @@ export class Stage {
   /** Affiche un sous-titre, puis le laisse lisible le temps nécessaire. */
   async say(text, { kicker, hold } = {}) {
     await this.#set({ caption: { text, kicker } });
-    await sleep(hold ?? Math.max(3500, 1400 + text.length * 55));
+    await sleep(hold ?? Math.max(2800, 1000 + text.length * 48));
   }
 
   async hideCaption() { await this.#set({ caption: null }); }
@@ -128,9 +161,9 @@ export class Stage {
 
   /** Tape une commande dans le faux terminal, l'exécute (si run) et affiche sa sortie. */
   async terminal(cmd, { run, output, keep = 2500 } = {}) {
-    await this.page.evaluate(([lines, c]) => window.__demo.type(lines, c, 38), [this.termLines, cmd]);
+    await this.page.evaluate(([lines, c]) => window.__demo.type(lines, c, 24), [this.termLines, cmd]);
     let out = output ?? "";
-    if (run) out = run();
+    if (run) out = await this.offCut(async () => run());
     this.termLines = [...this.termLines, { kind: "cmd", text: cmd },
       ...String(out).split("\n").filter(Boolean).map((text) => ({ kind: "out", text }))].slice(-12);
     await this.page.evaluate((lines) => window.__demo.set({ term: { html: window.__demo.termHtml(lines) } }), this.termLines);
@@ -144,10 +177,14 @@ export class Stage {
 
   /** Navigue en masquant le chargement derrière un carton (optionnel). */
   async go(url, { settle = DEFAULT_SETTLE_MS, cover } = {}) {
-    if (cover) await this.#set({ card: cover, caption: null, spot: null });
-    await this.page.goto(url, { waitUntil: "load" });
-    await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
-    await sleep(settle);
+    if (cover) { await this.#set({ card: cover, caption: null, spot: null, zoom: null }); await sleep(1600); }
+    else await this.#set({ caption: null, spot: null, zoom: null });
+    // Le chargement est coupé au montage : on ne voit que la page prête.
+    await this.offCut(async () => {
+      await this.page.goto(url, { waitUntil: "load" });
+      await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {});
+      await sleep(settle);
+    });
     if (cover) await this.hideCard();
   }
 
@@ -156,7 +193,7 @@ export class Stage {
     await this.page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
       body{margin:0;background:#111217;color:#e6e9f0;font-family:"Segoe UI",Arial,sans-serif;}${css}</style></head>
       <body>${body}</body></html>`);
-    await this.page.evaluate(() => window.__demo?.set({}));
+    await this.page.evaluate(() => window.__demo?.set({ zoom: null }));
   }
 
   /** Affiche des fichiers de code : [{ title, label?, lines }]. Chaque ligne a l'id L<i>. */
@@ -181,7 +218,7 @@ export class Stage {
   async boxOf(locator) {
     const el = locator.first();
     await el.scrollIntoViewIfNeeded({ timeout: 8000 });
-    await sleep(500);
+    await sleep(250);
     return el.boundingBox();
   }
 
@@ -228,6 +265,14 @@ export async function closeBrowser() {
   if (browserPromise) await (await browserPromise).close();
 }
 
+let chapterList = null;
+let chapterOf = {};
+/** Barre de chapitres : liste des titres, et index du chapitre de chaque clip. */
+export function chapters(list, byClip) {
+  chapterList = list;
+  chapterOf = byClip;
+}
+
 /** Enregistre un clip vidéo nommé : out/clips/<name>.webm */
 export async function clip(name, scene) {
   fs.mkdirSync(CLIPS, { recursive: true });
@@ -241,16 +286,19 @@ export async function clip(name, scene) {
     try { localStorage.setItem("grafana.navigation.docked", "false"); } catch { /* about:blank */ }
   });
   const page = await context.newPage();
+  const stage = new Stage(page, Date.now());
   log(`▶ clip ${name}`);
   try {
     await page.setContent('<body style="margin:0;background:#0d0f14"></body>');
-    await scene(new Stage(page), page);
+    if (chapterList && name in chapterOf) await stage.steps(chapterList, chapterOf[name]);
+    await scene(stage, page);
     await sleep(800);
   } finally {
     await context.close();
   }
   const video = await page.video().path();
   fs.renameSync(video, path.join(CLIPS, `${name}.webm`));
+  fs.writeFileSync(path.join(CLIPS, `${name}.cuts.json`), JSON.stringify(stage.cuts));
   fs.rmSync(tmp, { recursive: true, force: true });
   log(`■ clip ${name} enregistré`);
 }

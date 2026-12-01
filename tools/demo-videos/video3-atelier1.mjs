@@ -1,6 +1,6 @@
 // Vidéo 3 — Corrigé de l'atelier 1 : instrumenter et enquêter.
 // L'étape 1 (version start) réutilise le clip v2-2-start de la vidéo 2.
-import { chaos, clip, exploreUrl, fileExcerpt, gitDiff, main, offCamera, sh, tempoSearch } from "./lib.mjs";
+import { chapters, chaos, clip, exploreUrl, fileExcerpt, gitDiff, main, offCamera, sh, tempoSearch } from "./lib.mjs";
 
 const SOL = "services/solution";
 const P95_ROUTE = (svc) =>
@@ -11,6 +11,8 @@ const tableCss = `
   .wrap{padding:60px 110px} h1{font-size:40px;margin:0 0 8px} .sub{color:#9fb3d9;font-size:22px;margin-bottom:30px}
   table{border-collapse:collapse;width:100%;font-size:24px} td{padding:15px 20px;border-bottom:1px solid #2c3140;vertical-align:top}
   td:first-child{color:#9fb3d9;width:36%} td:last-child{color:#fff;font-weight:600} code{font-family:Consolas,monospace;color:#ffb37a}`;
+
+chapters(["Instrumenter", "Logs utiles", "L'enquête", "Bonus"], { "v3-2-instrumentation": 0, "v3-3-logs": 1, "v3-4-enquete-metriques": 2, "v3-5-enquete-trace": 2, "v3-6-bonus": 3 });
 
 main(async () => {
   chaos("reset");

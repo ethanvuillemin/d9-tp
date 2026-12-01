@@ -1,8 +1,9 @@
 // Vidéo 2 — Démo du jour 1, slide 24 : avant / après instrumentation.
 // Enregistre aussi le clip v2-2-start, réutilisé dans le corrigé de l'atelier 1.
-import { clip, dashUrl, exploreUrl, fileExcerpt, gitDiff, main, offCamera, sh, tempoSearch } from "./lib.mjs";
+import { chapters, clip, dashUrl, exploreUrl, fileExcerpt, gitDiff, main, offCamera, sh, tempoSearch } from "./lib.mjs";
 
 const SWITCH_WAIT_MS = 100_000;
+const START_WAIT_MS = 330_000;
 const S = "services/start";
 const SOL = "services/solution";
 
@@ -20,7 +21,8 @@ export async function recordStartClip(since) {
     await s.say("Grafana → Explore → Tempo : on cherche les traces du service dossiers depuis le passage en version start…", { kicker: "Traces" });
     await s.scroll(350);
     await s.say("Rien. Aucune trace.", { kicker: "Traces" });
-    await s.go(dashUrl("notadesk-service", `from=${since}&to=now`));
+    // +90 s : la fenêtre de rate() ne voit plus les dernières valeurs de la version solution.
+    await s.go(dashUrl("notadesk-service", `from=${since + 90_000}&to=now`));
     await s.say("Le dashboard RED est vide lui aussi : aucune métrique applicative, aucun log dans Loki.", { kicker: "Métriques et logs" });
     await s.html("");
     await s.terminal("docker compose logs --tail 6 dossiers", {
@@ -32,9 +34,19 @@ export async function recordStartClip(since) {
   });
 }
 
+chapters(["Avant", "Le diff", "Après"], { "v2-3-diff": 1, "v2-4-solution": 2 });
+
 main(async () => {
   // ONLY_SOLUTION=1 : ré-enregistre seulement le clip « après » (stack déjà en solution).
   if (process.env.ONLY_SOLUTION) return recordSolutionClip(Date.now() - 300_000);
+  // ONLY_START=1 : ré-enregistre seulement le clip « start », puis revient en solution.
+  if (process.env.ONLY_START) {
+    switchVariant("start");
+    const t = Date.now();
+    await offCamera(START_WAIT_MS, "les anciennes données sortent de la fenêtre");
+    await recordStartClip(t);
+    return switchVariant("solution");
+  }
   await clip("v2-1-intro", async (s) => {
     await s.card("Avant / après instrumentation", {
       kicker: "Jour 1 · démo · slide 24",
@@ -52,7 +64,8 @@ main(async () => {
 
   switchVariant("start");
   const startSince = Date.now();
-  await offCamera(SWITCH_WAIT_MS, "la version start tourne, les anciennes données sortent de la fenêtre");
+  // Sans marqueur d'obsolescence (ingestion OTLP), Prometheus garde 5 min les dernières valeurs.
+  await offCamera(START_WAIT_MS, "la version start tourne, les anciennes données sortent de la fenêtre");
   await recordStartClip(startSince);
 
   await clip("v2-3-diff", async (s) => {
