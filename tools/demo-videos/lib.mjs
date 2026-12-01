@@ -203,7 +203,12 @@ export class Stage {
 
   /** Page HTML locale (diff de code, fiche SLO…). */
   async html(body, { css = "" } = {}) {
-    await this.#clearToasts();
+    // On quitte la page Grafana : son appli continuerait sinon d'afficher ses notifications (« 404 Not Found »…).
+    if (this.page.url() !== "about:blank") {
+      const name = await this.page.evaluate(() => window.name);
+      await this.page.goto("about:blank");
+      await this.page.evaluate((n) => { window.name = n; }, name);
+    }
     await this.page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
       body{margin:0;background:#111217;color:#e6e9f0;font-family:"Segoe UI",Arial,sans-serif;}${css}</style></head>
       <body>${body}</body></html>`);
