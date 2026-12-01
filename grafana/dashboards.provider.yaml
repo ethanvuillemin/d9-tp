@@ -1,0 +1,13 @@
+# Provider de dashboards, monté dans /otel-lgtm/grafana/conf/provisioning/dashboards/
+# (chemin vérifié dans le Dockerfile et le README de grafana/otel-lgtm 0.41.2).
+apiVersion: 1
+providers:
+  - name: NotaDesk
+    folder: NotaDesk
+    type: file
+    disableDeletion: true
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /otel-lgtm/grafana/conf/provisioning/dashboards/notadesk
+      foldersFromFilesStructure: false
