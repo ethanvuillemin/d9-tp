@@ -62,3 +62,21 @@ services:
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: gateway, SERVICE_VERSION: "1.4.0", PORT: "8080" }
     ports: ["${BIND_ADDR:-127.0.0.1}:8080:8080"]
     mem_limit: 192m
+
+  dossiers:
+    build: { <<: *app-build, args: { SERVICE: dossiers } }
+    image: notadesk-dossiers:${APP_VARIANT:-solution}
+    environment: { <<: *otel-env, OTEL_SERVICE_NAME: dossiers, SERVICE_VERSION: "2.1.0" }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    mem_limit: 192m
+
+  documents:
+    build: { <<: *app-build, args: { SERVICE: documents } }
+    image: notadesk-documents:${APP_VARIANT:-solution}
+    environment: { <<: *otel-env, OTEL_SERVICE_NAME: documents, SERVICE_VERSION: "1.0.3" }
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"            # scénario « perte d'un serveur » : il doit rester tombé
+    mem_limit: 160m          # scénario fuite mémoire : doit finir OOMKilled

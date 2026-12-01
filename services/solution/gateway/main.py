@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
+import anyio
 import httpx
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -21,8 +24,18 @@ UPSTREAM_TIMEOUT_S = float(os.getenv("UPSTREAM_TIMEOUT_S", "2.0"))
 # Retries NAÏFS, volontairement : 3 tentatives immédiates, sans backoff, sans
 # budget de retry ni circuit breaker. C'est ce qui amplifie la cascade.
 MAX_ATTEMPTS = 3
+# Petit serveur : 20 threads de traitement. Quand l'amont est lent, ils se
+# retrouvent tous bloqués en attente et TOUTES les routes ralentissent.
+WORKER_THREADS = int(os.getenv("GATEWAY_WORKER_THREADS", "20"))
 
-app = FastAPI(title="NotaDesk gateway")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    anyio.to_thread.current_default_thread_limiter().total_tokens = WORKER_THREADS
+    yield
+
+
+app = FastAPI(title="NotaDesk gateway", lifespan=lifespan)
 chaos_state = chaos.ChaosState("gateway", supported=set())
 chaos.install(app, chaos_state)
 telemetry.instrument_app(app)
