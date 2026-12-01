@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "grafana-tp": {
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i",
+        "--network", "d9-tp_default",
+        "-e", "GRAFANA_URL=http://lgtm:3000",
+        "-e", "GRAFANA_SERVICE_ACCOUNT_TOKEN",
+        "-e", "DO_NOT_TRACK=1",
+        "grafana/mcp-grafana:2.4.0",
+        "-t", "stdio",
+        "--disable-write"
+      ],
+      "env": {
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "glsa_COLLEZ_ICI_LE_TOKEN"
+      }
+    }
+  }
+}

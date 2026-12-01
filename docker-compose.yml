@@ -32,7 +32,7 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.166.0
-    command: ["--config=/etc/otelcol/config.yaml"]
+    command: ["--config=/etc/otelcol/config.yaml", "--feature-gates=receiver.postgresql.separateSchemaAttr"]
     user: "0"   # lecture de /var/run/docker.sock (receiver docker_stats)
     environment:
       POSTGRES_PASSWORD: tp
@@ -80,6 +80,7 @@ services:
       postgres: { condition: service_healthy }
     restart: "no"            # scénario « perte d'un serveur » : il doit rester tombé
     mem_limit: 160m          # scénario fuite mémoire : doit finir OOMKilled
+    memswap_limit: 160m      # pas de swap, sinon Docker Desktop swappe au lieu de tuer
 
   loadgen:
     build: ./tools/loadgen
@@ -100,6 +101,7 @@ services:
     volumes:
       - chaos-state:/state
       - ./tests:/tests:ro
+      - /var/run/docker.sock:/var/run/docker.sock   # smoke : relance de documents après `crash`
     mem_limit: 64m
 
 volumes:
