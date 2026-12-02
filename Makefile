@@ -4,8 +4,10 @@
 # Podman : make DC="podman compose" CT=podman up
 DC ?= docker compose
 CT ?= docker
-COMPOSE = $(DC)
-ELASTIC = $(DC) -f docker-compose.yml -f docker-compose.elastic.yml
+# Le formateur ajoute les limites mémoire (scénario memleak, jauges du dashboard Infra).
+LIMITS = -f docker-compose.yml -f docker-compose.limits.yml
+COMPOSE = $(DC) $(LIMITS)
+ELASTIC = $(DC) $(LIMITS) -f docker-compose.elastic.yml
 CHAOS = $(COMPOSE) run --rm chaos
 
 .PHONY: up up-elastic down down-elastic reset status incident smoke mcp-token ram logs start solution

@@ -1,5 +1,13 @@
 name: d9-tp
 
+# podman-compose : ne pas regrouper les conteneurs dans un pod (docker compose ignore cette clé).
+x-podman:
+  in_pod: false
+
+# Pas de limite mémoire ici : en Podman rootless, elle échoue si le contrôleur mémoire des
+# cgroups n'est pas délégué (crun: open `memory.max`). Les limites du formateur sont dans
+# docker-compose.limits.yml (le scénario memleak en a besoin pour finir OOMKilled).
+
 x-otel-env: &otel-env
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
@@ -33,7 +41,6 @@ services:
       timeout: 5s
       retries: 30
       start_period: 30s
-    mem_limit: 1800m
 
   otel-collector:
     container_name: d9-tp-otel-collector
@@ -48,7 +55,6 @@ services:
       - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
     depends_on:
       lgtm: { condition: service_healthy }
-    mem_limit: 256m
 
   postgres:
     container_name: d9-tp-postgres
@@ -57,13 +63,11 @@ services:
     command: ["postgres", "-c", "max_connections=30"]
     volumes: ["./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d notadesk"], interval: 5s, retries: 20 }
-    mem_limit: 256m
 
   redis:
     container_name: d9-tp-redis
     image: docker.io/library/redis:7.4.12-alpine
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
-    mem_limit: 96m
 
   gateway:
     container_name: d9-tp-gateway
@@ -72,7 +76,6 @@ services:
     pull_policy: build
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: gateway, SERVICE_VERSION: "1.4.0", PORT: "8080" }
     ports: ["${BIND_ADDR:-127.0.0.1}:8080:8080"]
-    mem_limit: 160m
 
   dossiers:
     container_name: d9-tp-dossiers
@@ -83,7 +86,6 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
-    mem_limit: 160m
 
   documents:
     container_name: d9-tp-documents
@@ -94,8 +96,6 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"            # scénario « perte d'un serveur » : il doit rester tombé
-    mem_limit: 160m          # scénario fuite mémoire : doit finir OOMKilled
-    memswap_limit: 160m      # pas de swap, sinon Docker Desktop swappe au lieu de tuer
 
   loadgen:
     container_name: d9-tp-loadgen
@@ -105,7 +105,6 @@ services:
     environment: { TARGET: http://gateway:8080, RPS: "${LOAD_RPS:-8}" }
     depends_on:
       gateway: { condition: service_healthy }
-    mem_limit: 96m
 
   chaos:
     build: ./tools/chaos
@@ -121,7 +120,6 @@ services:
       - chaos-state:/state
       - ./tests:/tests:ro
       - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock   # smoke : relance de documents après `crash`
-    mem_limit: 64m
 
 volumes:
   chaos-state:

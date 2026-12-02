@@ -1,0 +1,16 @@
+# Limites mémoire des conteneurs : usage FORMATEUR (Docker Desktop, ou Podman avec le contrôleur
+# mémoire délégué). Elles sont nécessaires au scénario « memleak » (documents doit finir OOMKilled)
+# et aux jauges « Mémoire / limite » du dashboard Infra.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.limits.yml up -d
+#   (ou : make up, qui l'ajoute tout seul)
+services:
+  lgtm: { mem_limit: 1800m }
+  otel-collector: { mem_limit: 256m }
+  postgres: { mem_limit: 256m }
+  redis: { mem_limit: 96m }
+  gateway: { mem_limit: 160m }
+  dossiers: { mem_limit: 160m }
+  documents: { mem_limit: 160m, memswap_limit: 160m }
+  loadgen: { mem_limit: 96m }
+  chaos: { mem_limit: 64m }

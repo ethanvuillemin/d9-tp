@@ -16,7 +16,6 @@ services:
       timeout: 10s
       retries: 30
       start_period: 30s
-    mem_limit: 1200m                     # heap 512m + hors heap + cache : ~975 Mo mesurés, 1g était trop juste
 
   kibana:
     image: docker.io/library/kibana:8.19.26
@@ -33,7 +32,6 @@ services:
       timeout: 10s
       retries: 40
       start_period: 60s
-    mem_limit: 700m
 
   # Tâche ponctuelle : crée les data views Kibana « NotaDesk logs » et
   # « NotaDesk traces ». Réutilise l'image Elasticsearch (qui contient curl).
@@ -45,7 +43,6 @@ services:
     entrypoint: ["/bin/sh", "/setup/kibana-data-views.sh"]
     volumes:
       - ./elastic/kibana-data-views.sh:/setup/kibana-data-views.sh:ro
-    mem_limit: 64m
 
   otel-collector:
     volumes:

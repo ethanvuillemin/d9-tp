@@ -52,4 +52,6 @@ Les images sont préfixées par leur registre (`docker.io/...`) pour éviter la 
 | Un service démarre avant sa base et redémarre | Votre `podman-compose` est trop ancien : passez à `docker-compose` v2 ou relancez `podman compose up -d`. |
 | Avertissement « configured to build using Bake, but buildkit isn't enabled » | Sans gravité. Pour le faire disparaître : `export COMPOSE_BAKE=false`. |
 | `docker stats` introuvable | Utilisez `podman stats --no-stream`. |
+| `network d9-tp_default was found but has incorrect label` | Le réseau vient d'un autre fournisseur compose : `podman compose down`, `podman rm -f -a`, `podman network rm d9-tp_default`, puis relancer. |
+| `crun: open memory.max for writing` | Limite mémoire non permise en rootless. Les limites ne sont plus dans le compose par défaut : faites `git pull`, puis `podman compose down` et `podman compose up -d`. |
 | Le conteneur `lgtm` est tué (code 137) | La machine Podman manque de RAM : `podman machine set --memory 6144`. |
