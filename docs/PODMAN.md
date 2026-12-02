@@ -50,5 +50,6 @@ Les images sont préfixées par leur registre (`docker.io/...`) pour éviter la 
 | Aucune métrique de conteneur, ou `chaos smoke` échoue sur `crash` | Même cause : `DOCKER_SOCK` mal renseigné. Vérifiez `ls $XDG_RUNTIME_DIR/podman/podman.sock`. |
 | `permission denied` sur le socket | Exécutez en rootless avec votre utilisateur, sans `sudo`. |
 | Un service démarre avant sa base et redémarre | Votre `podman-compose` est trop ancien : passez à `docker-compose` v2 ou relancez `podman compose up -d`. |
+| Avertissement « configured to build using Bake, but buildkit isn't enabled » | Sans gravité. Pour le faire disparaître : `export COMPOSE_BAKE=false`. |
 | `docker stats` introuvable | Utilisez `podman stats --no-stream`. |
 | Le conteneur `lgtm` est tué (code 137) | La machine Podman manque de RAM : `podman machine set --memory 6144`. |

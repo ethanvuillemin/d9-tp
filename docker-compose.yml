@@ -69,6 +69,7 @@ services:
     container_name: d9-tp-gateway
     build: { <<: *app-build, args: { SERVICE: gateway } }
     image: notadesk-gateway:${APP_VARIANT:-solution}
+    pull_policy: build
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: gateway, SERVICE_VERSION: "1.4.0", PORT: "8080" }
     ports: ["${BIND_ADDR:-127.0.0.1}:8080:8080"]
     mem_limit: 160m
@@ -77,6 +78,7 @@ services:
     container_name: d9-tp-dossiers
     build: { <<: *app-build, args: { SERVICE: dossiers } }
     image: notadesk-dossiers:${APP_VARIANT:-solution}
+    pull_policy: build
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: dossiers, SERVICE_VERSION: "2.1.0" }
     depends_on:
       postgres: { condition: service_healthy }
@@ -87,6 +89,7 @@ services:
     container_name: d9-tp-documents
     build: { <<: *app-build, args: { SERVICE: documents } }
     image: notadesk-documents:${APP_VARIANT:-solution}
+    pull_policy: build
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: documents, SERVICE_VERSION: "1.0.3" }
     depends_on:
       postgres: { condition: service_healthy }
@@ -98,6 +101,7 @@ services:
     container_name: d9-tp-loadgen
     build: ./tools/loadgen
     image: notadesk-loadgen:local
+    pull_policy: build
     environment: { TARGET: http://gateway:8080, RPS: "${LOAD_RPS:-8}" }
     depends_on:
       gateway: { condition: service_healthy }
@@ -106,6 +110,7 @@ services:
   chaos:
     build: ./tools/chaos
     image: notadesk-chaos:local
+    pull_policy: build
     profiles: ["tools"]
     security_opt: ["label=disable"]
     environment:
