@@ -1,8 +1,11 @@
 # Raccourcis FORMATEUR. Les participants n'en ont pas besoin : chaque cible
 # affiche la commande docker compose équivalente.
 
-COMPOSE = docker compose
-ELASTIC = docker compose -f docker-compose.yml -f docker-compose.elastic.yml
+# Podman : make DC="podman compose" CT=podman up
+DC ?= docker compose
+CT ?= docker
+COMPOSE = $(DC)
+ELASTIC = $(DC) -f docker-compose.yml -f docker-compose.elastic.yml
 CHAOS = $(COMPOSE) run --rm chaos
 
 .PHONY: up up-elastic down down-elastic reset status incident smoke mcp-token ram logs start solution
@@ -32,7 +35,7 @@ mcp-token:     ## Crée un token Grafana « Viewer » pour le serveur MCP
 	$(CHAOS) mcp-token
 
 ram:           ## Mémoire réelle de chaque conteneur
-	docker stats --no-stream --format "table {{.Name}}	{{.MemUsage}}	{{.CPUPerc}}"
+	$(CT) stats --no-stream --format "table {{.Name}}	{{.MemUsage}}	{{.CPUPerc}}"
 
 logs:          ## Logs applicatifs en direct
 	$(COMPOSE) logs -f gateway dossiers documents

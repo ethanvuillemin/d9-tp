@@ -70,9 +70,9 @@ Grafana : http://localhost:3000. Les visiteurs sont **Editor** en anonyme. Le co
 
 - **Effet** : `documents` alloue environ 256 Ko par seconde sans jamais les libérer. La limite est de 160 Mo, sans swap (`memswap_limit`). **OOMKill mesuré au bout de ≈ 6 min 30 environ** (voir `ARCHITECTURE.md`).
 - **Ce qu'on voit** :
-  - *Infra* : « Mémoire utilisée / limite » monte en ligne droite vers 100 % pour `d9-tp-documents-1`. La jauge « Mémoire documents / limite » passe à l'orange puis au rouge.
+  - *Infra* : « Mémoire utilisée / limite » monte en ligne droite vers 100 % pour `d9-tp-documents`. La jauge « Mémoire documents / limite » passe à l'orange puis au rouge.
   - Rien d'anormal sur la latence ni sur les erreurs **jusqu'à la mort**. Puis « Conteneurs applicatifs en ligne » passe à 2, la gateway renvoie des 502 et l'uptime du conteneur disparaît.
-  - `docker inspect d9-tp-documents-1 --format '{{.State.OOMKilled}}'` renvoie `true`.
+  - `docker inspect d9-tp-documents --format '{{.State.OOMKilled}}'` renvoie `true`.
 - **Cause racine** : une fuite applicative (thread `memleak` de `documents/main.py`), pas un manque de RAM.
 - **Discussion** : quelle alerte aurait prévenu 5 minutes avant ? (une tendance, par exemple `predict_linear`, plutôt qu'un seuil). Que fait `restart: always` à ce scénario : il masque la fuite et transforme l'incident en redémarrages en boucle.
 - **Relance** : `docker compose up -d documents`.

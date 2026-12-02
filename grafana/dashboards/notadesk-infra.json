@@ -107,7 +107,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "count(container_uptime_seconds{container_name=~\"d9-tp-(gateway|dossiers|documents)-.*\"})",
+          "expr": "count(container_uptime_seconds{container_name=~\"d9-tp-(gateway|dossiers|documents)\"})",
           "legendFormat": ""
         }
       ]
@@ -279,7 +279,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(container_memory_usage_total_bytes{container_name=~\"d9-tp-documents-.*\"}) / max(container_memory_usage_limit_bytes{container_name=~\"d9-tp-documents-.*\"})",
+          "expr": "max(container_memory_usage_total_bytes{container_name=~\"d9-tp-documents\"}) / max(container_memory_usage_limit_bytes{container_name=~\"d9-tp-documents\"})",
           "legendFormat": ""
         }
       ]

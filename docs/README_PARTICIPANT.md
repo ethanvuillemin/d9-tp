@@ -76,6 +76,8 @@ Kibana sera alors sur http://localhost:5601.
 
 ## Dépannage
 
+> Vous utilisez Podman et non Docker ? Suivez d'abord [PODMAN.md](PODMAN.md).
+
 ### Tous systèmes
 
 | Symptôme | Solution |

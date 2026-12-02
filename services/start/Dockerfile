@@ -1,5 +1,5 @@
 # Image commune aux trois services : SERVICE choisit le dossier de code.
-FROM python:3.12.16-slim
+FROM docker.io/library/python:3.12.16-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

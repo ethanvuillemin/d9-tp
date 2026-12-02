@@ -29,6 +29,7 @@ docker compose up -d
 | Formateur | [docs/GUIDE_FORMATEUR.md](docs/GUIDE_FORMATEUR.md) : chaque scénario, ce qu'on voit, la cause racine |
 | Tous | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) : choix techniques, versions, budget RAM mesuré |
 | Atelier J1 | [docs/ATELIER_OTEL_DIFF.md](docs/ATELIER_OTEL_DIFF.md) : de `start` à `solution`, pas à pas |
+| Podman | [docs/PODMAN.md](docs/PODMAN.md) : utiliser Podman au lieu de Docker |
 | Claude + MCP | [docs/MCP.md](docs/MCP.md) : accès en lecture seule à Grafana |
 
 ## Arborescence

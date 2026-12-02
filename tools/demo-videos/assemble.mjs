@@ -60,7 +60,7 @@ function assemble(key) {
     path.join(OUT, file)];
   log(`assemblage ${file} (${inputs.length} clips)`);
   execFileSync("ffmpeg", args, { stdio: "inherit" });
-  addNarration(path.join(OUT, file), inputs);
+  if (!process.env.NO_VOICE) addNarration(path.join(OUT, file), inputs);
 }
 
 const probe = (f) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f], { encoding: "utf8" }));

@@ -25,7 +25,7 @@ TIMEOUT_S = 90
 POLL_S = 5
 DS = f"{chaos.GRAFANA_URL}/api/datasources/proxy/uid"
 DOCKER = "/var/run/docker.sock"
-DOCUMENTS_CONTAINER = "d9-tp-documents-1"
+DOCUMENTS_CONTAINER = "d9-tp-documents"
 
 grafana = httpx.Client(auth=chaos.GRAFANA_AUTH, timeout=20)
 

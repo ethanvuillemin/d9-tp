@@ -13,7 +13,8 @@ x-app-build: &app-build
 
 services:
   lgtm:
-    image: grafana/otel-lgtm:0.41.2
+    container_name: d9-tp-lgtm
+    image: docker.io/grafana/otel-lgtm:0.41.2
     ports: ["${BIND_ADDR:-127.0.0.1}:3000:3000"]
     environment:
       GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
@@ -35,20 +36,23 @@ services:
     mem_limit: 1800m
 
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    container_name: d9-tp-otel-collector
+    image: docker.io/otel/opentelemetry-collector-contrib:0.166.0
     command: ["--config=/etc/otelcol/config.yaml", "--feature-gates=receiver.postgresql.separateSchemaAttr"]
-    user: "0"   # lecture de /var/run/docker.sock (receiver docker_stats)
+    user: "0"   # lecture du socket du moteur de conteneurs (receiver docker_stats)
+    security_opt: ["label=disable"]   # SELinux (Fedora, RHEL) : autorise le montage du socket
     environment:
       POSTGRES_PASSWORD: tp
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
     depends_on:
       lgtm: { condition: service_healthy }
     mem_limit: 256m
 
   postgres:
-    image: postgres:16.16-alpine
+    container_name: d9-tp-postgres
+    image: docker.io/library/postgres:16.16-alpine
     environment: { POSTGRES_PASSWORD: tp, POSTGRES_DB: notadesk }
     command: ["postgres", "-c", "max_connections=30"]
     volumes: ["./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
@@ -56,11 +60,13 @@ services:
     mem_limit: 256m
 
   redis:
-    image: redis:7.4.12-alpine
+    container_name: d9-tp-redis
+    image: docker.io/library/redis:7.4.12-alpine
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
     mem_limit: 96m
 
   gateway:
+    container_name: d9-tp-gateway
     build: { <<: *app-build, args: { SERVICE: gateway } }
     image: notadesk-gateway:${APP_VARIANT:-solution}
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: gateway, SERVICE_VERSION: "1.4.0", PORT: "8080" }
@@ -68,6 +74,7 @@ services:
     mem_limit: 160m
 
   dossiers:
+    container_name: d9-tp-dossiers
     build: { <<: *app-build, args: { SERVICE: dossiers } }
     image: notadesk-dossiers:${APP_VARIANT:-solution}
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: dossiers, SERVICE_VERSION: "2.1.0" }
@@ -77,6 +84,7 @@ services:
     mem_limit: 160m
 
   documents:
+    container_name: d9-tp-documents
     build: { <<: *app-build, args: { SERVICE: documents } }
     image: notadesk-documents:${APP_VARIANT:-solution}
     environment: { <<: *otel-env, OTEL_SERVICE_NAME: documents, SERVICE_VERSION: "1.0.3" }
@@ -87,6 +95,7 @@ services:
     memswap_limit: 160m      # pas de swap, sinon Docker Desktop swappe au lieu de tuer
 
   loadgen:
+    container_name: d9-tp-loadgen
     build: ./tools/loadgen
     image: notadesk-loadgen:local
     environment: { TARGET: http://gateway:8080, RPS: "${LOAD_RPS:-8}" }
@@ -98,6 +107,7 @@ services:
     build: ./tools/chaos
     image: notadesk-chaos:local
     profiles: ["tools"]
+    security_opt: ["label=disable"]
     environment:
       CHAOS_TOKEN: ${CHAOS_TOKEN:-formation}
       GRAFANA_URL: http://lgtm:3000
@@ -105,7 +115,7 @@ services:
     volumes:
       - chaos-state:/state
       - ./tests:/tests:ro
-      - /var/run/docker.sock:/var/run/docker.sock   # smoke : relance de documents après `crash`
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock   # smoke : relance de documents après `crash`
     mem_limit: 64m
 
 volumes:

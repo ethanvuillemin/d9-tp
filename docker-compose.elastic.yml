@@ -4,7 +4,7 @@
 
 services:
   elasticsearch:
-    image: elasticsearch:8.19.26
+    image: docker.io/library/elasticsearch:8.19.26
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
@@ -19,7 +19,7 @@ services:
     mem_limit: 1200m                     # heap 512m + hors heap + cache : ~975 Mo mesurés, 1g était trop juste
 
   kibana:
-    image: kibana:8.19.26
+    image: docker.io/library/kibana:8.19.26
     environment:
       ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
       NODE_OPTIONS: --max-old-space-size=512
@@ -38,7 +38,7 @@ services:
   # Tâche ponctuelle : crée les data views Kibana « NotaDesk logs » et
   # « NotaDesk traces ». Réutilise l'image Elasticsearch (qui contient curl).
   kibana-setup:
-    image: elasticsearch:8.19.26
+    image: docker.io/library/elasticsearch:8.19.26
     depends_on:
       kibana: { condition: service_healthy }
     restart: "no"
