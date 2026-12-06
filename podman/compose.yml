@@ -1,0 +1,130 @@
+# NotaDesk, version PODMAN (Podman Desktop / podman machine sous Windows).
+# À lancer depuis CE dossier :   cd podman ; podman compose up -d
+# Les chemins ../ pointent vers le code commun à la racine du dépôt (services, otel, grafana…).
+# La version Docker est dans ../docker/compose.yml : mêmes services, mêmes ports.
+name: d9-tp
+
+# podman-compose : ne pas regrouper les conteneurs dans un pod (docker compose ignore cette clé).
+x-podman:
+  in_pod: false
+
+# Pas de limite mémoire ici : en Podman rootless, elle échoue si le contrôleur mémoire des
+# cgroups n'est pas délégué (crun: open `memory.max`). Les limites du formateur sont dans
+# compose.limits.yml, à n'utiliser que si votre machine Podman le permet.
+
+x-otel-env: &otel-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment=tp
+  OTEL_METRIC_EXPORT_INTERVAL: "10000"
+  OTEL_SEMCONV_STABILITY_OPT_IN: http
+  CHAOS_TOKEN: ${CHAOS_TOKEN:-formation}
+
+x-app-build: &app-build
+  context: ../services/${APP_VARIANT:-solution}
+
+services:
+  lgtm:
+    container_name: d9-tp-lgtm
+    image: docker.io/grafana/otel-lgtm:0.41.2
+    ports: ["${BIND_ADDR:-127.0.0.1}:3000:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Editor
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-formation}
+    volumes:
+      - ../grafana/dashboards.provider.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/notadesk.yaml:ro
+      - ../grafana/dashboards:/otel-lgtm/grafana/conf/provisioning/dashboards/notadesk:ro
+      - ../grafana/alerting:/otel-lgtm/grafana/conf/provisioning/alerting:ro
+      # Grafana 13 télécharge ses plugins de datasources au démarrage (~450 Mo) :
+      # on les garde dans un volume pour ne les télécharger qu'une fois.
+      # Métriques, logs et traces restent volontairement éphémères.
+      - lgtm-plugins:/data/grafana/plugins
+    healthcheck:
+      test: ["CMD", "/otel-lgtm/docker/healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  otel-collector:
+    container_name: d9-tp-otel-collector
+    image: docker.io/otel/opentelemetry-collector-contrib:0.166.0
+    command: ["--config=/etc/otelcol/config.yaml", "--feature-gates=receiver.postgresql.separateSchemaAttr"]
+    user: "0"   # lecture du socket du moteur de conteneurs (receiver docker_stats)
+    security_opt: ["label=disable"]   # SELinux (Fedora, RHEL) : autorise le montage du socket
+    environment:
+      POSTGRES_PASSWORD: tp
+    volumes:
+      - ../otel/collector.yaml:/etc/otelcol/config.yaml:ro
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
+    depends_on:
+      lgtm: { condition: service_healthy }
+
+  postgres:
+    container_name: d9-tp-postgres
+    image: docker.io/library/postgres:16.16-alpine
+    environment: { POSTGRES_PASSWORD: tp, POSTGRES_DB: notadesk }
+    command: ["postgres", "-c", "max_connections=30"]
+    volumes: ["../db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d notadesk"], interval: 5s, retries: 20 }
+
+  redis:
+    container_name: d9-tp-redis
+    image: docker.io/library/redis:7.4.12-alpine
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+
+  gateway:
+    container_name: d9-tp-gateway
+    build: { <<: *app-build, args: { SERVICE: gateway } }
+    image: notadesk-gateway:${APP_VARIANT:-solution}
+    pull_policy: build
+    environment: { <<: *otel-env, OTEL_SERVICE_NAME: gateway, SERVICE_VERSION: "1.4.0", PORT: "8080" }
+    ports: ["${BIND_ADDR:-127.0.0.1}:8080:8080"]
+
+  dossiers:
+    container_name: d9-tp-dossiers
+    build: { <<: *app-build, args: { SERVICE: dossiers } }
+    image: notadesk-dossiers:${APP_VARIANT:-solution}
+    pull_policy: build
+    environment: { <<: *otel-env, OTEL_SERVICE_NAME: dossiers, SERVICE_VERSION: "2.1.0" }
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  documents:
+    container_name: d9-tp-documents
+    build: { <<: *app-build, args: { SERVICE: documents } }
+    image: notadesk-documents:${APP_VARIANT:-solution}
+    pull_policy: build
+    environment: { <<: *otel-env, OTEL_SERVICE_NAME: documents, SERVICE_VERSION: "1.0.3" }
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"            # scénario « perte d'un serveur » : il doit rester tombé
+
+  loadgen:
+    container_name: d9-tp-loadgen
+    build: ../tools/loadgen
+    image: notadesk-loadgen:local
+    pull_policy: build
+    environment: { TARGET: http://gateway:8080, RPS: "${LOAD_RPS:-8}" }
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  chaos:
+    build: ../tools/chaos
+    image: notadesk-chaos:local
+    pull_policy: build
+    profiles: ["tools"]
+    security_opt: ["label=disable"]
+    environment:
+      CHAOS_TOKEN: ${CHAOS_TOKEN:-formation}
+      GRAFANA_URL: http://lgtm:3000
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-formation}
+    volumes:
+      - chaos-state:/state
+      - ../tests:/tests:ro
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock   # smoke : relance de documents après `crash`
+
+volumes:
+  chaos-state:
+  lgtm-plugins:

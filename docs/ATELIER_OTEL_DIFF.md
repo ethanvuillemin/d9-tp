@@ -3,8 +3,10 @@
 Les participants partent de `services/start/`, où l'application fonctionne mais n'émet aucune télémétrie. L'objectif est d'arriver à `services/solution/`. Ce document parcourt **le diff entre les deux**, dans l'ordre où un participant le ferait.
 
 ```powershell
-# Voir le diff complet
+# Voir le diff complet (depuis la racine du dépôt)
 git diff --no-index services/start services/solution
+# ou depuis docker\ ou podman\
+git diff --no-index ..\services\start ..\services\solution
 ```
 
 Le diff contient **un fichier nouveau** (`common/telemetry.py`, 110 lignes) et **quelques lignes par service**. Il n'y a ni agent, ni `opentelemetry-instrument`, ni magie cachée. Les fichiers `common/chaos.py`, `common/db.py` et `Dockerfile` sont identiques dans les deux variantes.
@@ -12,8 +14,8 @@ Le diff contient **un fichier nouveau** (`common/telemetry.py`, 110 lignes) et *
 Pour basculer d'une variante à l'autre :
 
 ```powershell
-# dans .env : APP_VARIANT=start (ou solution), puis
-docker compose up -d --build
+# dans docker\.env (ou podman\.env) : APP_VARIANT=start (ou solution), puis, depuis ce dossier :
+docker compose up -d --build      # ou podman compose up -d --build
 ```
 
 ---
@@ -43,7 +45,7 @@ docker compose up -d --build
 
 ## Étape 2 — L'identité du service : la *Resource*
 
-La configuration passe par les **variables d'environnement standard** OTel, déjà présentes dans `docker-compose.yml` (ancre `x-otel-env`) :
+La configuration passe par les **variables d'environnement standard** OTel, déjà présentes dans `docker/compose.yml` et `podman/compose.yml` (ancre `x-otel-env`) :
 
 | Variable | Rôle |
 |---|---|

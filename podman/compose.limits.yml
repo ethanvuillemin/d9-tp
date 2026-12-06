@@ -1,0 +1,16 @@
+# Limites mémoire des conteneurs : usage FORMATEUR, seulement si la machine Podman délègue le
+# contrôleur mémoire des cgroups (sinon : « crun: open memory.max », voir README.md).
+# Elles sont nécessaires au scénario « memleak » (documents doit finir OOMKilled) et aux jauges « Mémoire / limite » du dashboard Infra.
+#
+#   podman compose -f compose.yml -f compose.limits.yml up -d
+#   (ou, à la racine du dépôt : make ENGINE=podman up)
+services:
+  lgtm: { mem_limit: 1800m }
+  otel-collector: { mem_limit: 256m }
+  postgres: { mem_limit: 256m }
+  redis: { mem_limit: 96m }
+  gateway: { mem_limit: 160m }
+  dossiers: { mem_limit: 160m }
+  documents: { mem_limit: 160m, memswap_limit: 160m }
+  loadgen: { mem_limit: 96m }
+  chaos: { mem_limit: 64m }

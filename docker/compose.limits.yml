@@ -2,8 +2,8 @@
 # mémoire délégué). Elles sont nécessaires au scénario « memleak » (documents doit finir OOMKilled)
 # et aux jauges « Mémoire / limite » du dashboard Infra.
 #
-#   docker compose -f docker-compose.yml -f docker-compose.limits.yml up -d
-#   (ou : make up, qui l'ajoute tout seul)
+#   docker compose -f compose.yml -f compose.limits.yml up -d
+#   (ou, à la racine du dépôt : make up)
 services:
   lgtm: { mem_limit: 1800m }
   otel-collector: { mem_limit: 256m }

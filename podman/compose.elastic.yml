@@ -1,5 +1,5 @@
 # Surcouche Elastic (Elasticsearch + Kibana), à combiner avec le compose principal :
-#   docker compose -f docker-compose.yml -f docker-compose.elastic.yml up -d
+#   podman compose -f compose.yml -f compose.elastic.yml up -d
 # Le collecteur envoie alors AUSSI les logs et les traces vers Elasticsearch.
 
 services:
@@ -42,11 +42,11 @@ services:
     restart: "no"
     entrypoint: ["/bin/sh", "/setup/kibana-data-views.sh"]
     volumes:
-      - ./elastic/kibana-data-views.sh:/setup/kibana-data-views.sh:ro
+      - ../elastic/kibana-data-views.sh:/setup/kibana-data-views.sh:ro
 
   otel-collector:
     volumes:
-      - ./otel/collector-elastic.yaml:/etc/otelcol/config.yaml:ro
+      - ../otel/collector-elastic.yaml:/etc/otelcol/config.yaml:ro
     depends_on:
       lgtm: { condition: service_healthy }
       elasticsearch: { condition: service_healthy }

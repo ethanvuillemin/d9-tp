@@ -1,16 +1,19 @@
-# Raccourcis FORMATEUR. Les participants n'en ont pas besoin : chaque cible
-# affiche la commande docker compose équivalente.
+# Raccourcis FORMATEUR (Linux, macOS ou WSL). Les participants n'en ont pas besoin :
+# ils tapent les commandes « docker compose » ou « podman compose » depuis docker\ ou podman\.
 
-# Podman : make DC="podman compose" CT=podman up
-DC ?= docker compose
-CT ?= docker
+# Moteur : make up (Docker) ou make ENGINE=podman up (Podman)
+ENGINE ?= docker
+DC = $(ENGINE) compose
+CT = $(ENGINE)
+# Les fichiers compose de chaque moteur sont dans son dossier (docker/ ou podman/).
+DIR = $(ENGINE)
 # Le formateur ajoute les limites mémoire (scénario memleak, jauges du dashboard Infra).
-LIMITS = -f docker-compose.yml -f docker-compose.limits.yml
+LIMITS = --project-directory $(DIR) -f $(DIR)/compose.yml -f $(DIR)/compose.limits.yml
 COMPOSE = $(DC) $(LIMITS)
-ELASTIC = $(DC) $(LIMITS) -f docker-compose.elastic.yml
+ELASTIC = $(DC) $(LIMITS) -f $(DIR)/compose.elastic.yml
 CHAOS = $(COMPOSE) run --rm chaos
 
-.PHONY: up up-elastic down down-elastic reset status incident smoke mcp-token ram logs start solution
+.PHONY: up up-elastic down reset status incident smoke mcp-token ram logs start solution
 
 up:            ## Démarre la stack (sans Elastic)
 	$(COMPOSE) up -d --build
