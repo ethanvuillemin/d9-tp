@@ -8,6 +8,8 @@ import { speak } from "./tts.mjs";
 
 export const HERE = import.meta.dirname;
 export const ROOT = path.resolve(HERE, "../..");
+/** Dossier compose utilisé pour les démos (docker/ par défaut). */
+export const COMPOSE_DIR = path.join(ROOT, process.env.ENGINE_DIR || "docker");
 export const GRAFANA = process.env.GRAFANA_URL ?? "http://localhost:3000";
 export const CLIPS = path.join(HERE, "out", "clips");
 const VIEWPORT = { width: 1600, height: 900 };
@@ -19,10 +21,10 @@ const CUT_MARGIN_MS = 250;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const log = (...a) => process.stdout.write(`[${new Date().toLocaleTimeString("fr-FR")}] ${a.join(" ")}\n`);
 
-/** Exécute une commande à la racine du dépôt et renvoie sa sortie standard. */
+/** Exécute une commande dans le dossier compose (docker/) et renvoie sa sortie standard. */
 export function sh(cmd, env = {}) {
   log("$", cmd);
-  return execSync(cmd, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } }).trim();
+  return execSync(cmd, { cwd: COMPOSE_DIR, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } }).trim();
 }
 
 export const chaos = (args) => sh(`docker compose run --rm chaos ${args}`);

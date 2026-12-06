@@ -12,10 +12,10 @@ La lecture seule est garantie à **deux niveaux** :
 Depuis le dossier du TP, la stack étant démarrée :
 
 ```powershell
-docker compose run --rm chaos mcp-token
+docker compose run --rm chaos mcp-token     # depuis docker\ (ou podman compose … depuis podman\)
 ```
 
-Ou, au choix : `tools/mcp/create-token.ps1` (Windows), `tools/mcp/create-token.sh` (macOS/Linux) ou `make mcp-token`.
+Ou, au choix : `tools/mcp/create-token.ps1` (Windows, `-Engine podman` pour Podman), `tools/mcp/create-token.sh` (macOS/Linux) ou `make mcp-token`.
 
 La commande crée (ou réutilise) le service account `claude-mcp-lecture` au rôle Viewer. Elle affiche un **nouveau token** `glsa_…` à chaque exécution. Copiez-le : Grafana ne le réaffichera pas.
 

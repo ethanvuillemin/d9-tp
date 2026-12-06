@@ -1,6 +1,6 @@
 # Collecteur OpenTelemetry de la formation : VARIANTE ELASTIC.
 # Identique à collector.yaml, plus un fan-out des logs et des traces vers
-# Elasticsearch (utilisé par docker-compose.elastic.yml).
+# Elasticsearch (utilisé par docker/compose.elastic.yml ou podman/compose.elastic.yml).
 #
 #   apps --OTLP--> [receivers] --> [processors] --> [exporters] --> lgtm
 #

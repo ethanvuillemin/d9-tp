@@ -4,7 +4,7 @@ Tout est explicite, sans agent ni `opentelemetry-instrument` : chaque bloc
 correspond à une étape de l'atelier (voir docs/ATELIER_OTEL_DIFF.md).
 
 La configuration vient des variables d'environnement standard OTel, posées
-dans docker-compose.yml :
+dans docker/compose.yml (et podman/compose.yml) :
     OTEL_SERVICE_NAME, OTEL_RESOURCE_ATTRIBUTES, OTEL_EXPORTER_OTLP_ENDPOINT,
     OTEL_EXPORTER_OTLP_PROTOCOL, OTEL_METRIC_EXPORT_INTERVAL
 """

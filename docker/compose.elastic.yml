@@ -1,0 +1,52 @@
+# Surcouche Elastic (Elasticsearch + Kibana), à combiner avec le compose principal :
+#   docker compose -f compose.yml -f compose.elastic.yml up -d
+# Le collecteur envoie alors AUSSI les logs et les traces vers Elasticsearch.
+
+services:
+  elasticsearch:
+    image: docker.io/library/elasticsearch:8.19.26
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"          # inutile ici, et gourmand
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  kibana:
+    image: docker.io/library/kibana:8.19.26
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+      NODE_OPTIONS: --max-old-space-size=512
+      TELEMETRY_OPTIN: "false"
+    ports: ["${BIND_ADDR:-127.0.0.1}:5601:5601"]
+    depends_on:
+      elasticsearch: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 10s
+      timeout: 10s
+      retries: 40
+      start_period: 60s
+
+  # Tâche ponctuelle : crée les data views Kibana « NotaDesk logs » et
+  # « NotaDesk traces ». Réutilise l'image Elasticsearch (qui contient curl).
+  kibana-setup:
+    image: docker.io/library/elasticsearch:8.19.26
+    depends_on:
+      kibana: { condition: service_healthy }
+    restart: "no"
+    entrypoint: ["/bin/sh", "/setup/kibana-data-views.sh"]
+    volumes:
+      - ../elastic/kibana-data-views.sh:/setup/kibana-data-views.sh:ro
+
+  otel-collector:
+    volumes:
+      - ../otel/collector-elastic.yaml:/etc/otelcol/config.yaml:ro
+    depends_on:
+      lgtm: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }

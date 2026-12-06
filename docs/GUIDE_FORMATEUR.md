@@ -1,11 +1,13 @@
 # Guide formateur
 
-Toutes les commandes se lancent depuis le dossier du TP. `make <cible>` est un raccourci : chaque cible du `Makefile` correspond à une commande `docker compose` visible.
+Le dépôt a **deux dossiers de lancement** : `docker/` et `podman/`. Toutes les commandes `docker compose …` ci-dessous se lancent **depuis `docker\`** ; sous Podman, depuis `podman\` en remplaçant `docker` par `podman`. Le fichier `.env` se place dans ce même dossier.
+
+`make <cible>` (depuis la racine, Linux/WSL) est un raccourci : chaque cible du `Makefile` correspond à une commande compose visible, avec `compose.limits.yml` ajouté. `make up ENGINE=podman` passe par le dossier `podman/` (attention : les limites mémoire échouent en rootless, `crun: open memory.max`).
 
 | Action | Commande |
 |---|---|
 | Démarrer | `docker compose up -d` |
-| Démarrer avec Elastic | `docker compose -f docker-compose.yml -f docker-compose.elastic.yml up -d` |
+| Démarrer avec Elastic | `docker compose -f compose.yml -f compose.elastic.yml up -d` |
 | État des scénarios | `docker compose run --rm chaos status` |
 | Tout désactiver | `docker compose run --rm chaos reset` |
 | Relancer un service tombé | `docker compose up -d documents` |
@@ -148,7 +150,7 @@ Le point à faire constater : pendant **tous** les scénarios, la « mauvaise »
 
 ## Variante `start` (atelier jour 1)
 
-Voir `ATELIER_OTEL_DIFF.md`. Bascule : `APP_VARIANT=start` dans `.env`, puis `docker compose up -d --build`. Les scénarios de chaos fonctionnent toujours, mais sans télémétrie applicative : il ne reste que les métriques de conteneurs, de Postgres et de Redis.
+Voir `ATELIER_OTEL_DIFF.md`. Bascule : `APP_VARIANT=start` dans `docker\.env` (ou `podman\.env`), puis `docker compose up -d --build`. Les scénarios de chaos fonctionnent toujours, mais sans télémétrie applicative : il ne reste que les métriques de conteneurs, de Postgres et de Redis.
 
 ## Problèmes connus
 
@@ -157,4 +159,4 @@ Voir `ATELIER_OTEL_DIFF.md`. Bascule : `APP_VARIANT=start` dans `.env`, puis `do
 | Après un `crash`, les appels gateway vers `documents` prennent environ 3 s par tentative | La résolution DNS d'un conteneur arrêté est lente sous Docker Desktop. Cela amplifie la cascade, ce qui reste réaliste. |
 | La courbe « Connexions Postgres » s'arrête pendant `saturation` | Le receiver `postgresql` du collecteur ne trouve plus de connexion libre. |
 | `chaos ...` affiche « injoignable » | Le service est arrêté (crash ou OOM) : `docker compose up -d documents`. |
-| Un participant a `Address already in use` sur 3000 ou 8080 | Un autre logiciel occupe le port. Changez le port publié dans `docker-compose.yml`, ou arrêtez ce logiciel. |
+| Un participant a `Address already in use` sur 3000 ou 8080 | Un autre logiciel occupe le port. Changez le port publié dans `docker/compose.yml` (ou `podman/compose.yml`), ou arrêtez ce logiciel. |
