@@ -59,8 +59,9 @@ processors:
   # ANONYMISATION (cadre de confidentialité, jour 2)
   # Masque e-mails, numéros de téléphone et l'attribut `client_nom` des logs
   # AVANT qu'ils ne quittent le collecteur.
-  # Pour l'activer : ajouter `transform/anonymisation` dans le pipeline `logs`
-  # plus bas (ligne commentée), puis `docker compose restart otel-collector`.
+  # Pour l'activer, sans modifier ce fichier : surcouche compose.anonymisation.yml,
+  # qui monte otel/collector-anonymisation.yaml (même pipeline + ce processor) :
+  #   docker compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector
   # ---------------------------------------------------------------------------
   transform/anonymisation:
     error_mode: ignore
@@ -102,6 +103,5 @@ service:
       exporters: [otlp_http/lgtm]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
-      # processors: [memory_limiter, transform/anonymisation, batch]
+      processors: [memory_limiter, batch]   # anonymisation : voir compose.anonymisation.yml
       exporters: [otlp_http/lgtm]

@@ -23,6 +23,7 @@ Toutes les commandes se tapent dans **PowerShell**, **depuis ce dossier** (`d9-t
 | `compose.yml` | La stack : NotaDesk (gateway, dossiers, documents), Postgres, Redis, le collecteur OpenTelemetry, Grafana (otel-lgtm), le générateur de charge et l'outil `chaos` |
 | `.env.example` | Les réglages modifiables. Copiez-le en `.env` (dans ce dossier) |
 | `compose.elastic.yml` | Surcouche Elasticsearch + Kibana (sur indication du formateur) |
+| `compose.anonymisation.yml` | Surcouche : le collecteur masque les données personnelles des logs (jour 2, atelier 4) |
 | `compose.limits.yml` | Limites mémoire, réservées au formateur |
 
 ## Ressources nécessaires
@@ -102,6 +103,8 @@ podman compose ps        # la colonne IMAGE affiche :solution
 | voir CPU et mémoire des conteneurs | `podman stats --no-stream` |
 | arrêter le TP | `podman compose down` |
 | journée Elastic (Kibana sur http://localhost:5601) | `podman compose -f compose.yml -f compose.elastic.yml up -d` |
+| activer l'anonymisation des logs (jour 2) | `podman compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector` |
+| revenir au collecteur d'origine | `podman compose up -d otel-collector` |
 
 ## Dépannage
 
