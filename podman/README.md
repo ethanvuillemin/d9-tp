@@ -98,18 +98,20 @@ podman compose ps        # la colonne IMAGE affiche :solution
 |---|---|
 | voir l'état des services et des incidents | `podman compose run --rm chaos status` |
 | arrêter tous les incidents | `podman compose run --rm chaos reset` |
-| relancer un service tombé | `podman compose up -d documents` |
+| relancer un service tombé | `podman compose up -d --no-deps documents` |
 | lire les logs d'un service | `podman compose logs -f gateway` |
 | voir CPU et mémoire des conteneurs | `podman stats --no-stream` |
 | arrêter le TP | `podman compose down` |
 | journée Elastic (Kibana sur http://localhost:5601) | `podman compose -f compose.yml -f compose.elastic.yml up -d` |
-| activer l'anonymisation des logs (jour 2) | `podman compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector` |
-| revenir au collecteur d'origine | `podman compose up -d otel-collector` |
+| activer l'anonymisation des logs (jour 2) | `podman compose -f compose.yml -f compose.anonymisation.yml up -d --no-deps otel-collector` |
+| réappliquer le masquage après avoir modifié la règle | `podman compose -f compose.yml -f compose.anonymisation.yml up -d --no-deps --force-recreate otel-collector` |
+| revenir au collecteur d'origine | `podman compose up -d --no-deps otel-collector` |
 
 ## Dépannage
 
 | Symptôme | Cause et solution |
 |---|---|
+| Grafana est vide (dashboards, logs, annotations perdus) après un `podman compose up -d <service>` | Podman a recréé `lgtm` en même temps que le service demandé. Ajoutez `--no-deps` quand vous relancez un seul service : `podman compose up -d --no-deps <service>`. |
 | `Cannot connect to Podman` | La machine est arrêtée : `podman machine start`. |
 | `no configuration file provided` | Vous n'êtes pas dans le dossier `podman` : `cd C:\tp\d9-tp\podman`. |
 | Aucune métrique de conteneur, ou `chaos` ne relance pas `documents` | Le socket n'est pas joignable : vérifiez que `DOCKER_SOCK` est vide dans `.env` sous Windows. |

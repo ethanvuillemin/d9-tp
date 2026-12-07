@@ -118,6 +118,7 @@ services:
     security_opt: ["label=disable"]
     environment:
       CHAOS_TOKEN: ${CHAOS_TOKEN:-formation}
+      CHAOS_ENGINE: podman   # pour les messages « podman compose … »
       GRAFANA_URL: http://lgtm:3000
       GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-formation}
       TZ: ${CHAOS_TZ:-CET-1CEST,M3.5.0,M10.5.0/3}   # heure de Paris (règle POSIX, sans tzdata) pour le chronomètre

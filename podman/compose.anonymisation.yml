@@ -1,8 +1,14 @@
 # Surcouche « anonymisation » (jour 2) : le collecteur masque les données
 # personnelles des logs avant de les envoyer à Grafana.
 #
-# Activer :  podman compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector
-# Revenir :  podman compose up -d otel-collector
+# Activer :  podman compose -f compose.yml -f compose.anonymisation.yml up -d --no-deps otel-collector
+# Réappliquer après avoir modifié otel/collector-anonymisation.yaml (sinon compose
+#            répond « Running » et le collecteur ne relit pas sa configuration) :
+#            podman compose -f compose.yml -f compose.anonymisation.yml up -d --no-deps --force-recreate otel-collector
+# Revenir :  podman compose up -d --no-deps otel-collector
+#
+# --no-deps : sans lui, podman compose a recréé lgtm à chaque commande lors des tests
+# (Podman 4.9 + docker-compose), ce qui efface toutes les données de Grafana.
 #
 # Attention : un `podman compose up -d` lancé ensuite SANS cette surcouche remet
 # le collecteur d'origine. Les logs déjà stockés ne sont jamais modifiés.
