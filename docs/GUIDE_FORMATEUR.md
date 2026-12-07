@@ -112,9 +112,11 @@ docker compose run --rm chaos deploy gateway 1.5.0 --bad     # déploiement faut
 ```powershell
 docker compose run --rm chaos mystery   # active un scénario au hasard, sans le dire
 docker compose run --rm chaos status    # affiche « masqué » tant que le mystère est actif
-docker compose run --rm chaos reveal    # (formateur) affiche la réponse
-docker compose run --rm chaos reset     # termine l'exercice
+docker compose run --rm chaos reveal    # (formateur) affiche la réponse et le temps écoulé
+docker compose run --rm chaos reset     # termine l'exercice et remet le chronomètre à zéro
 ```
+
+**Chronomètre** (« diagnostic contre la montre ») : il démarre au premier incident lancé (`<scénario> on`, `crash`, `mystery`, `deploy --bad`) et s'arrête au `reveal`, qui affiche le temps écoulé avec l'heure de début et de fin. `status` affiche le temps en cours. L'heure de début est stockée dans le volume `chaos-state` (`/state/chrono.json`), car chaque commande `chaos` est un conteneur éphémère. Un second incident lancé pendant que le chronomètre tourne ne le relance pas ; un incident lancé après un `reveal` en démarre un nouveau. **Faites `reveal` avant `reset`** : `reset` efface le chronomètre. Les heures sont affichées à l'heure de Paris (variable `CHAOS_TZ` dans `.env` pour changer, au format POSIX).
 
 Le tirage se fait entre latency, errors, cascade, saturation, memleak et une régression silencieuse sur un service au hasard, **sans annotation**. La réponse est stockée dans le volume `chaos-state` (`/state/mystery.txt`), invisible des participants.
 

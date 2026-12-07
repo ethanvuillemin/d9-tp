@@ -10,9 +10,13 @@ Usage : docker compose run --rm chaos <commande> [arguments]
     crash                     `documents` s'arrête et reste tombé
     deploy <svc> <version> [--bad]   annotation de déploiement Grafana (+ régression si --bad)
     mystery                   active un scénario au hasard, sans le dire
-    reveal                    affiche le scénario mystère (formateur)
-    reset                     désactive tout
-    status                    état des services et des scénarios
+    reveal                    affiche le scénario mystère et arrête le chronomètre (formateur)
+    reset                     désactive tout et remet le chronomètre à zéro
+    status                    état des services, des scénarios et du chronomètre
+
+Chronomètre : il démarre au premier incident lancé (`<scénario> on`, `crash`,
+`mystery`, `deploy --bad`) et s'arrête au `reveal`, qui affiche le temps écoulé.
+Faites `reveal` AVANT `reset` : `reset` efface le chronomètre.
     mcp-token                 crée un service account Grafana « Viewer » et affiche son token
     smoke                     lance tests/smoke.py
 """
@@ -36,6 +40,7 @@ GRAFANA_URL = os.getenv("GRAFANA_URL", "http://lgtm:3000")
 GRAFANA_AUTH = ("admin", os.getenv("GRAFANA_ADMIN_PASSWORD", "formation"))
 STATE_DIR = Path(os.getenv("STATE_DIR", "/state"))
 MYSTERY_FILE = STATE_DIR / "mystery.txt"
+TIMER_FILE = STATE_DIR / "chrono.json"
 
 SERVICES = {
     "gateway": "http://gateway:8080",
@@ -82,16 +87,79 @@ def get_state(service: str) -> dict[str, Any] | None:
         return None
 
 
+# --------------------------------------------------------------------------
+# Chronomètre : chaque commande chaos est un conteneur éphémère, l'heure de
+# début est donc stockée dans le volume partagé `chaos-state`, comme le mystère.
+# --------------------------------------------------------------------------
+def _read_timer() -> dict[str, Any] | None:
+    try:
+        return json.loads(TIMER_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def format_duration(seconds: float) -> str:
+    total = max(0, int(round(seconds)))
+    h, rest = divmod(total, 3600)
+    m, s = divmod(rest, 60)
+    if h:
+        return f"{h} h {m:02d} min {s:02d} s"
+    if m:
+        return f"{m} min {s:02d} s"
+    return f"{s} s"
+
+
+def _clock(ts: float) -> str:
+    return time.strftime("%H:%M:%S %Z", time.localtime(ts))
+
+
+def start_timer(label: str) -> str:
+    """Démarre le chronomètre s'il ne tourne pas déjà. Renvoie une ligne à afficher."""
+    timer = _read_timer()
+    if timer and "stop" not in timer:
+        elapsed = format_duration(time.time() - timer["start"])
+        return f"Chronomètre déjà en cours depuis {elapsed} (incident : {timer['label']})."
+    now = time.time()
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    TIMER_FILE.write_text(json.dumps({"start": now, "label": label}, ensure_ascii=False), encoding="utf-8")
+    return f"Chronomètre démarré à {_clock(now)}. Il s'arrêtera au `chaos reveal`."
+
+
+def stop_timer() -> str | None:
+    """Arrête le chronomètre (une seule fois) et renvoie le temps écoulé, ou None."""
+    timer = _read_timer()
+    if not timer:
+        return None
+    if "stop" not in timer:
+        timer["stop"] = time.time()
+        TIMER_FILE.write_text(json.dumps(timer, ensure_ascii=False), encoding="utf-8")
+    elapsed = format_duration(timer["stop"] - timer["start"])
+    return (f"Temps écoulé : {elapsed} "
+            f"(de {_clock(timer['start'])} à {_clock(timer['stop'])}, incident : {timer['label']})")
+
+
+def timer_status() -> str | None:
+    timer = _read_timer()
+    if not timer:
+        return None
+    if "stop" in timer:
+        return f"Chronomètre arrêté : {format_duration(timer['stop'] - timer['start'])}."
+    return f"Chronomètre en cours : {format_duration(time.time() - timer['start'])}."
+
+
 def toggle(command: str, state: str) -> str:
     service, scenario = SCENARIOS[command]
     enabled = state == "on"
     set_scenario(service, scenario, enabled)
-    return f"{command} {'activé' if enabled else 'désactivé'} sur {service}"
+    msg = f"{command} {'activé' if enabled else 'désactivé'} sur {service}"
+    if enabled:
+        msg += "\n" + start_timer(f"{command} on")
+    return msg
 
 
 def crash() -> str:
     set_scenario("documents", "crash", True)
-    return f"documents va s'arrêter dans 1 s et restera arrêté. {RESTART_HINT}"
+    return f"documents va s'arrêter dans 1 s et restera arrêté. {RESTART_HINT}\n" + start_timer("crash")
 
 
 def annotate(service: str, version: str, bad: bool) -> None:
@@ -116,7 +184,8 @@ def deploy(service: str, version: str, bad: bool) -> str:
         return f"annotation de déploiement créée : {service} {version}"
     mode = random.choice(["latency", "errors"])
     set_scenario(service, "regression", True, {"mode": mode, "version": version})
-    return f"annotation créée : {service} {version} (et une régression silencieuse est active)"
+    return (f"annotation créée : {service} {version} (et une régression silencieuse est active)\n"
+            + start_timer(f"deploy {service} {version} --bad"))
 
 
 def mystery() -> str:
@@ -132,13 +201,19 @@ def mystery() -> str:
         secret = f"{choice} sur {service}"
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     MYSTERY_FILE.write_text(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {secret}\n", encoding="utf-8")
-    return "Un scénario mystère est actif. À vous de trouver lequel ! (formateur : `chaos reveal`)"
+    return ("Un scénario mystère est actif. À vous de trouver lequel ! (formateur : `chaos reveal`)\n"
+            + start_timer("mystery"))
 
 
 def reveal() -> str:
-    if not MYSTERY_FILE.exists():
-        return "Aucun scénario mystère actif."
-    return "Scénario mystère : " + MYSTERY_FILE.read_text(encoding="utf-8").strip()
+    if MYSTERY_FILE.exists():
+        text = "Scénario mystère : " + MYSTERY_FILE.read_text(encoding="utf-8").strip()
+    else:
+        text = "Aucun scénario mystère actif."
+    elapsed = stop_timer()
+    if elapsed:
+        text += "\n" + elapsed
+    return text
 
 
 def reset() -> str:
@@ -150,6 +225,8 @@ def reset() -> str:
         except httpx.HTTPError:
             lines.append(f"  {service:<10} INJOIGNABLE ({RESTART_HINT})")
     MYSTERY_FILE.unlink(missing_ok=True)
+    TIMER_FILE.unlink(missing_ok=True)
+    lines.append("  chronomètre remis à zéro")
     return "Reset :\n" + "\n".join(lines)
 
 
@@ -170,6 +247,9 @@ def status() -> str:
         lines.append(f"{service:<11} en ligne    {active or 'aucun'}")
     if MYSTERY_FILE.exists():
         lines.append("Un scénario mystère est actif (`chaos reveal` pour le voir).")
+    chrono = timer_status()
+    if chrono:
+        lines.append(chrono)
     return "\n".join(lines)
 
 
