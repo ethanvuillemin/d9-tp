@@ -1,0 +1,115 @@
+# Collecteur OpenTelemetry de la formation AVEC anonymisation des logs (jour 2).
+#
+# Copie de collector.yaml où `transform/anonymisation` est branché dans le
+# pipeline `logs`. Monté à la place de collector.yaml par la surcouche :
+#   docker compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector
+# Retour au collecteur d'origine :
+#   docker compose up -d otel-collector
+#
+# Garder ce fichier aligné sur collector.yaml (seuls ces commentaires et le
+# pipeline `logs` diffèrent).
+#
+#
+#   apps --OTLP--> [receivers] --> [processors] --> [exporters] --> lgtm
+#
+# On le garde séparé du collecteur interne de grafana/otel-lgtm pour pouvoir
+# montrer et modifier le pipeline (anonymisation, fan-out vers Elastic...).
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  # Métriques d'infrastructure, sans exporter dédié : le collecteur interroge
+  # directement Postgres, Redis et le démon Docker.
+  postgresql:
+    endpoint: postgres:5432
+    transport: tcp
+    username: postgres
+    password: ${env:POSTGRES_PASSWORD}
+    databases: [notadesk]
+    collection_interval: 10s
+    tls:
+      insecure: true
+
+  redis:
+    endpoint: redis:6379
+    collection_interval: 10s
+
+  # CPU / mémoire / redémarrages des conteneurs (lecture du socket Docker).
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 10s
+    metrics:
+      container.uptime:
+        enabled: true
+      container.restarts:
+        enabled: true
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+
+  batch:
+    timeout: 2s
+
+  # Ne garder que les conteneurs de ce projet compose dans docker_stats.
+  filter/projet:
+    error_mode: ignore
+    metrics:
+      metric:
+        - 'IsMatch(resource.attributes["container.name"], "^d9-tp-") == false and resource.attributes["container.name"] != nil'
+
+  # ---------------------------------------------------------------------------
+  # ANONYMISATION (cadre de confidentialité, jour 2)
+  # Masque e-mails, numéros de téléphone et l'attribut `client_nom` des logs
+  # AVANT qu'ils ne quittent le collecteur.
+  # Branché dans le pipeline `logs` plus bas.
+  # ---------------------------------------------------------------------------
+  transform/anonymisation:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(log.body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***@***")
+          - replace_pattern(log.body, "(\\+33 ?|0)[1-9]([ .-]?[0-9]{2}){4}", "** ** ** ** **")
+          - replace_all_patterns(log.attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "***@***")
+          - replace_all_patterns(log.attributes, "value", "(\\+33 ?|0)[1-9]([ .-]?[0-9]{2}){4}", "** ** ** ** **")
+          - set(log.attributes["client_nom"], "***") where log.attributes["client_nom"] != nil
+
+exporters:
+  otlp_http/lgtm:
+    endpoint: http://lgtm:4318
+    tls:
+      insecure: true
+
+  debug:
+    verbosity: basic
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions: [health_check]
+  telemetry:
+    logs:
+      level: warn
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/lgtm]
+    metrics:
+      receivers: [otlp, postgresql, redis, docker_stats]
+      processors: [memory_limiter, filter/projet, batch]
+      exporters: [otlp_http/lgtm]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/anonymisation, batch]
+      exporters: [otlp_http/lgtm]

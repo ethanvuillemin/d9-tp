@@ -10,12 +10,14 @@ Usage : docker compose run --rm chaos <commande> [arguments]
     crash                     `documents` s'arrête et reste tombé
     deploy <svc> <version> [--bad]   annotation de déploiement Grafana (+ régression si --bad)
     mystery                   active un scénario au hasard, sans le dire
+    deploy-mystery [--ecart N]   deux déploiements (annotations à N min d'écart, 3 par défaut),
+                              dont un fautif, sans dire lequel
     reveal                    affiche le scénario mystère et arrête le chronomètre (formateur)
     reset                     désactive tout et remet le chronomètre à zéro
     status                    état des services, des scénarios et du chronomètre
 
 Chronomètre : il démarre au premier incident lancé (`<scénario> on`, `crash`,
-`mystery`, `deploy --bad`) et s'arrête au `reveal`, qui affiche le temps écoulé.
+`mystery`, `deploy-mystery`, `deploy --bad`) et s'arrête au `reveal`, qui affiche le temps écoulé.
 Faites `reveal` AVANT `reset` : `reset` efface le chronomètre.
     mcp-token                 crée un service account Grafana « Viewer » et affiche son token
     smoke                     lance tests/smoke.py
@@ -57,6 +59,10 @@ SCENARIOS = {
     "crash": ("documents", "crash"),
 }
 MYSTERY_POOL = ("latency", "errors", "cascade", "saturation", "memleak", "regression")
+REGRESSION_MODES = {
+    "latency": "+300 ms sur toutes les routes",
+    "errors": "5 % d'erreurs 500",
+}
 RESTART_HINT = "Pour relancer un service tombé : docker compose up -d documents"
 
 
@@ -162,9 +168,9 @@ def crash() -> str:
     return f"documents va s'arrêter dans 1 s et restera arrêté. {RESTART_HINT}\n" + start_timer("crash")
 
 
-def annotate(service: str, version: str, bad: bool) -> None:
+def annotate(service: str, version: str, bad: bool, at: float | None = None) -> None:
     body = {
-        "time": int(time.time() * 1000),
+        "time": int((time.time() if at is None else at) * 1000),
         "tags": ["deploy", service, version],
         "text": f"Déploiement de {service} en version {version}",
     }
@@ -186,6 +192,42 @@ def deploy(service: str, version: str, bad: bool) -> str:
     set_scenario(service, "regression", True, {"mode": mode, "version": version})
     return (f"annotation créée : {service} {version} (et une régression silencieuse est active)\n"
             + start_timer(f"deploy {service} {version} --bad"))
+
+
+def _random_version() -> str:
+    return f"{random.randint(1, 3)}.{random.randint(0, 9)}.{random.choice([0, 0, 1, 2])}"
+
+
+def deploy_mystery(ecart_min: float = 3.0) -> str:
+    """Deux déploiements sur deux services distincts : un sain, un fautif, ordre au hasard.
+
+    Rien n'attend : la régression démarre maintenant. Si le fautif est le second,
+    l'annotation saine est antidatée de `ecart_min` ; s'il est le premier,
+    l'annotation saine est posée `ecart_min` dans le futur (elle apparaît sur les
+    dashboards quand l'heure est atteinte).
+    """
+    sain, fautif = random.sample(list(SERVICES), 2)
+    v_sain, v_fautif = _random_version(), _random_version()
+    while v_fautif == v_sain:
+        v_fautif = _random_version()
+    mode = random.choice(list(REGRESSION_MODES))
+    now = time.time()
+    fautif_en_premier = random.random() < 0.5
+    t_sain = now + ecart_min * 60 if fautif_en_premier else now - ecart_min * 60
+    # Le chronomètre et la régression démarrent au déploiement fautif (maintenant).
+    annotate(sain, v_sain, False, at=t_sain)
+    annotate(fautif, v_fautif, True, at=now)
+    set_scenario(fautif, "regression", True, {"mode": mode, "version": v_fautif})
+    hm = lambda ts: time.strftime("%H:%M", time.localtime(ts))  # noqa: E731
+    secret = (f"deploy-mystery : déploiement fautif = {fautif} {v_fautif} à {hm(now)} "
+              f"(régression {mode} : {REGRESSION_MODES[mode]}) ; "
+              f"déploiement sain = {sain} {v_sain} à {hm(t_sain)} "
+              f"({'après' if fautif_en_premier else 'avant'} le fautif)")
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    MYSTERY_FILE.write_text(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {secret}\n", encoding="utf-8")
+    return ("Deux déploiements ont eu lieu (annotations Grafana « deploy »). "
+            "À vous de trouver lequel pose problème ! (formateur : `chaos reveal`)\n"
+            + start_timer("deploy-mystery"))
 
 
 def mystery() -> str:
@@ -282,6 +324,8 @@ def build_parser() -> argparse.ArgumentParser:
         sub.add_parser(name).add_argument("state", choices=["on", "off"])
     for name in ("crash", "mystery", "reveal", "reset", "status", "mcp-token"):
         sub.add_parser(name)
+    dm = sub.add_parser("deploy-mystery")
+    dm.add_argument("--ecart", type=float, default=3.0, help="minutes entre les deux annotations (3 par défaut)")
     dep = sub.add_parser("deploy")
     dep.add_argument("service", choices=list(SERVICES))
     dep.add_argument("version")
@@ -302,6 +346,8 @@ def run(args: argparse.Namespace) -> str:
         "status": status,
         "mcp-token": mcp_token,
     }
+    if args.command == "deploy-mystery":
+        return deploy_mystery(args.ecart)
     if args.command == "deploy":
         return deploy(args.service, args.version, args.bad)
     return handlers[args.command]()

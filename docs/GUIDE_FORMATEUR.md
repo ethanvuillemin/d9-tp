@@ -107,20 +107,65 @@ docker compose run --rm chaos deploy gateway 1.5.0 --bad     # déploiement faut
 
 ---
 
-## Jour 2 — diagnostic : `mystery` et `reveal`
+## Jour 2, quatre ateliers
+
+Tous les ateliers du jour 2 se font en variante `solution`. Commandes depuis `docker\` (ou `podman\`, en remplaçant `docker` par `podman`).
+
+**Règle d'or : `reveal` AVANT `reset`.** `reveal` affiche la réponse et arrête le chronomètre ; `reset` efface la réponse et le chronomètre.
+
+### Chronomètre
+
+Il démarre au premier incident lancé (`<scénario> on`, `crash`, `mystery`, `deploy-mystery`, `deploy --bad`) et s'arrête au `reveal`, qui affiche le temps écoulé avec l'heure de début et de fin. `status` affiche le temps en cours. L'heure de début est stockée dans le volume `chaos-state` (`/state/chrono.json`), car chaque commande `chaos` est un conteneur éphémère. Un second incident lancé pendant que le chronomètre tourne ne le relance pas ; un incident lancé après un `reveal` en démarre un nouveau. Les heures sont à l'heure de Paris (variable `CHAOS_TZ` dans `.env`, au format POSIX, pour changer).
+
+### Ateliers 1 et 2 : `mystery` (contre la montre, puis avec Claude)
 
 ```powershell
-docker compose run --rm chaos mystery   # active un scénario au hasard, sans le dire
-docker compose run --rm chaos status    # affiche « masqué » tant que le mystère est actif
+docker compose run --rm chaos mystery   # active un scénario au hasard, sans le dire ; chrono lancé
+docker compose run --rm chaos status    # affiche « masqué » tant que le mystère est actif, et le temps en cours
 docker compose run --rm chaos reveal    # (formateur) affiche la réponse et le temps écoulé
-docker compose run --rm chaos reset     # termine l'exercice et remet le chronomètre à zéro
+docker compose run --rm chaos reset     # termine la manche
 ```
 
-**Chronomètre** (« diagnostic contre la montre ») : il démarre au premier incident lancé (`<scénario> on`, `crash`, `mystery`, `deploy --bad`) et s'arrête au `reveal`, qui affiche le temps écoulé avec l'heure de début et de fin. `status` affiche le temps en cours. L'heure de début est stockée dans le volume `chaos-state` (`/state/chrono.json`), car chaque commande `chaos` est un conteneur éphémère. Un second incident lancé pendant que le chronomètre tourne ne le relance pas ; un incident lancé après un `reveal` en démarre un nouveau. **Faites `reveal` avant `reset`** : `reset` efface le chronomètre. Les heures sont affichées à l'heure de Paris (variable `CHAOS_TZ` dans `.env` pour changer, au format POSIX).
+Le tirage se fait entre latency, errors, cascade, saturation, memleak et une régression silencieuse sur un service au hasard, **sans annotation**. La réponse est stockée dans le volume `chaos-state` (`/state/mystery.txt`), invisible des participants. Atelier 1 : deux manches (`mystery` → fiche → `reveal` → `reset`, deux fois). Atelier 2 : même exercice avec Claude via MCP (voir `MCP.md`), puis comparaison des temps.
 
-Le tirage se fait entre latency, errors, cascade, saturation, memleak et une régression silencieuse sur un service au hasard, **sans annotation**. La réponse est stockée dans le volume `chaos-state` (`/state/mystery.txt`), invisible des participants.
+### Atelier 3 : `deploy-mystery` (le déploiement fautif)
 
-**Déroulé suggéré** : 1. symptômes (dashboard *Vue service*), 2. hypothèses, 3. traces et logs, 4. cause racine. Ensuite, refaire l'exercice avec Claude via MCP (voir `MCP.md`) et comparer.
+```powershell
+docker compose run --rm chaos deploy-mystery   # deux déploiements, un fautif, sans dire lequel
+docker compose run --rm chaos reveal           # (formateur) fautif, version, mode, heures, temps écoulé
+docker compose run --rm chaos reset
+```
+
+- Deux services distincts tirés parmi gateway, dossiers et documents, chacun avec une version plausible (ex. `2.4.0`, `1.8.0`). L'un est sain, l'autre active une **régression silencieuse** (+300 ms sur toutes les routes, ou 5 % d'erreurs 500). La sortie dit seulement « deux déploiements ont eu lieu ».
+- Deux **annotations** Grafana (tags `deploy`, `<service>`, `<version>`), à 3 minutes d'écart (`--ecart N` pour changer). La régression démarre au lancement de la commande. Pour ne rien faire attendre, l'annotation saine est soit antidatée de 3 min (si elle précède le fautif), soit posée 3 min dans le futur (si elle le suit : elle apparaît sur les dashboards quand l'heure est atteinte). L'ordre est tiré au hasard.
+- `status` masque les scénarios actifs ; `reveal` donne la réponse ; elle est stockée dans le même fichier que `mystery`.
+
+### Atelier 4 : anonymisation (zéro donnée personnelle)
+
+`dossiers` journalise le nom, l'e-mail et le téléphone des clients (« Dossier ND-… consulté (client …, …@exemple.test, 06 39 98 …) »), avec l'attribut `client_nom`.
+
+1. **Inventaire** : `{service_name="dossiers"} |= "consulté"` dans Loki ; côté traces, voir plus bas.
+2. **Activer** le masquage, sans modifier `otel/collector.yaml` : la surcouche `compose.anonymisation.yml` monte `otel/collector-anonymisation.yaml` (même pipeline, avec `transform/anonymisation` dans `logs`).
+   ```powershell
+   docker compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector
+   ```
+3. **Prouver** avant / après avec la même requête : les nouveaux logs affichent `***@***`, `** ** ** ** **` et `client_nom=***`. Les logs **déjà stockés** ne sont pas modifiés.
+4. **Le trou, voulu** : le nom du client reste en clair **dans le corps du log** (« client M. Jean Vasselot, ***@***, … »), car seul l'attribut `client_nom` est écrasé. C'est la trouvaille attendue de l'atelier. Solution, à ajouter dans `otel/collector-anonymisation.yaml` après les deux `replace_pattern` sur `log.body` :
+   ```yaml
+             - replace_pattern(log.body, "client [^,]+,", "client ***,")
+   ```
+   puis relancer la même commande `up -d` avec la surcouche. Résultat : « Dossier ND-… consulté (client ***, ***@***, ** ** ** ** **) ».
+5. **Retour arrière** :
+   ```powershell
+   docker compose up -d otel-collector
+   ```
+   Attention : tout `docker compose up -d` lancé sans la surcouche remet aussi le collecteur d'origine.
+
+Autres données client qui passent encore, même avec la surcouche (pour la discussion) :
+
+- **Logs** : `recherche de dossiers` porte l'attribut `terme`, qui contient le texte recherché, souvent un nom de client (le générateur de charge cherche « Vasselot », « Trémaud »…). Non masqué.
+- **Traces** (le processor ne touche que les logs) : l'attribut `dossier.query` du span `search` (le terme recherché) ; l'URL des spans HTTP (`?q=Vasselot`), au minimum `url.full` du span client httpx de la gateway vers `dossiers`. Les requêtes SQL (`db.statement` / `db.query.text`) contiennent des `%s`, pas les valeurs (l'instrumentation psycopg ne capture pas les paramètres par défaut), et les commandes Redis sont assainies (`SET ? ?`).
+- La surcouche n'est pas combinable telle quelle avec la surcouche Elastic (les deux remplacent la config du collecteur) ; `collector-elastic.yaml` garde l'ancienne méthode (ligne à décommenter).
 
 ---
 
@@ -139,16 +184,6 @@ Le point à faire constater : pendant **tous** les scénarios, la « mauvaise »
 
 - Le dashboard **« SLO — à compléter »** contient les variables (`service`, `objectif`, `seuil_latence`), le SLI de disponibilité en exemple et trois sections à remplir.
 - La solution, **non provisionnée**, est dans `grafana/solutions/slo-dashboard.json`. Pour la montrer : *Dashboards > New > Import*, puis collez le fichier.
-
-## Anonymisation (jour 2)
-
-`dossiers` journalise le nom, l'e-mail et le téléphone des clients (« Dossier ND-… consulté (client …, …@exemple.test, 06 39 98 …) »).
-
-1. Montrer ces logs dans Loki : `{service_name="dossiers"} |= "consulté"`.
-2. Dans `otel/collector.yaml`, commenter la ligne `processors: [memory_limiter, batch]` du pipeline `logs` et décommenter celle qui contient `transform/anonymisation`.
-3. Lancer `docker compose restart otel-collector`.
-4. Les nouveaux logs affichent `***@***`, `** ** ** ** **` et `client_nom=***`.
-5. Discussion : les logs **déjà stockés** ne sont pas modifiés. Masquer dans le collecteur protège le stockage, pas le réseau entre l'application et le collecteur. Et que voit Claude via MCP ?
 
 ## Variante `start` (atelier jour 1)
 

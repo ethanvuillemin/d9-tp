@@ -1,0 +1,13 @@
+# Surcouche « anonymisation » (jour 2) : le collecteur masque les données
+# personnelles des logs avant de les envoyer à Grafana.
+#
+# Activer :  podman compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector
+# Revenir :  podman compose up -d otel-collector
+#
+# Attention : un `podman compose up -d` lancé ensuite SANS cette surcouche remet
+# le collecteur d'origine. Les logs déjà stockés ne sont jamais modifiés.
+
+services:
+  otel-collector:
+    volumes:
+      - ../otel/collector-anonymisation.yaml:/etc/otelcol/config.yaml:ro
