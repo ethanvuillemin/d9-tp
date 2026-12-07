@@ -82,14 +82,19 @@ FROM generate_series(1, 1500) AS g
 CROSS JOIN LATERAL (
     SELECT
         g AS ligne,
-        pick(ARRAY['M.', 'Mme']) AS civilite,
-        pick(ARRAY['Élise', 'Bastien', 'Margaux', 'Corentin', 'Ninon', 'Gaspard', 'Salomé',
-                   'Anatole', 'Clémence', 'Théophile', 'Maëlys', 'Firmin', 'Ondine', 'Lazare',
-                   'Philippine', 'Aurèle', 'Capucine', 'Évariste', 'Héloïse', 'Séraphin']) AS prenom,
+        -- civilité cohérente avec le prénom : M. pour les prénoms masculins, Mme sinon
+        CASE WHEN pr.prenom = ANY(ARRAY['Bastien', 'Corentin', 'Gaspard', 'Anatole', 'Théophile',
+                                        'Firmin', 'Lazare', 'Aurèle', 'Évariste', 'Séraphin'])
+             THEN 'M.' ELSE 'Mme' END AS civilite,
+        pr.prenom,
         pick(ARRAY['Vasselot', 'Trémaud', 'Quillebeuf', 'Arnoult-Pélissier', 'Duvergeac',
                    'Lebrasseur', 'Montcorbier', 'Fréneau', 'Castagnol', 'Haudricourt',
                    'Pinsonnat', 'Rivelaine', 'Escoffard', 'Malbranque', 'Coudray-Vial',
                    'Ternisien', 'Ballandreau', 'Sauvignac', 'Ploquin', 'Gerbaudel']) AS nom
+    FROM (SELECT g AS ligne_prenom,
+                 pick(ARRAY['Élise', 'Bastien', 'Margaux', 'Corentin', 'Ninon', 'Gaspard', 'Salomé',
+                            'Anatole', 'Clémence', 'Théophile', 'Maëlys', 'Firmin', 'Ondine', 'Lazare',
+                            'Philippine', 'Aurèle', 'Capucine', 'Évariste', 'Héloïse', 'Séraphin']) AS prenom) AS pr
 ) AS p;
 
 -- ---------------------------------------------------------------------------

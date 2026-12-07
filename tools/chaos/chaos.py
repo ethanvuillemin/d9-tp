@@ -13,7 +13,8 @@ Usage : docker compose run --rm chaos <commande> [arguments]
     deploy-mystery [--ecart N]   deux déploiements (annotations à N min d'écart, 3 par défaut),
                               dont un fautif, sans dire lequel
     reveal                    affiche le scénario mystère et arrête le chronomètre (formateur)
-    reset                     désactive tout et remet le chronomètre à zéro
+    reset                     désactive tout, remet le chronomètre à zéro et supprime
+                              les annotations de deploy-mystery
     status                    état des services, des scénarios et du chronomètre
 
 Chronomètre : il démarre au premier incident lancé (`<scénario> on`, `crash`,
@@ -63,7 +64,10 @@ REGRESSION_MODES = {
     "latency": "+300 ms sur toutes les routes",
     "errors": "5 % d'erreurs 500",
 }
-RESTART_HINT = "Pour relancer un service tombé : docker compose up -d documents"
+ENGINE = os.getenv("CHAOS_ENGINE", "docker")   # docker ou podman, fixé par le compose.yml du dossier
+# Sous Podman, --no-deps évite de recréer lgtm et postgres (perte des données Grafana).
+RESTART_HINT = f"Pour relancer un service tombé : {ENGINE} compose up -d{' --no-deps' if ENGINE == 'podman' else ''} documents"
+DEPLOY_MYSTERY_TAG = "deploy-mystery"   # annotations supprimées par `reset`
 
 
 class ChaosError(RuntimeError):
@@ -168,10 +172,10 @@ def crash() -> str:
     return f"documents va s'arrêter dans 1 s et restera arrêté. {RESTART_HINT}\n" + start_timer("crash")
 
 
-def annotate(service: str, version: str, bad: bool, at: float | None = None) -> None:
+def annotate(service: str, version: str, bad: bool, at: float | None = None, extra_tags: tuple[str, ...] = ()) -> None:
     body = {
         "time": int((time.time() if at is None else at) * 1000),
-        "tags": ["deploy", service, version],
+        "tags": ["deploy", service, version, *extra_tags],
         "text": f"Déploiement de {service} en version {version}",
     }
     try:
@@ -215,9 +219,10 @@ def deploy_mystery(ecart_min: float = 3.0) -> str:
     fautif_en_premier = random.random() < 0.5
     t_sain = now + ecart_min * 60 if fautif_en_premier else now - ecart_min * 60
     # Le chronomètre et la régression démarrent au déploiement fautif (maintenant).
-    annotate(sain, v_sain, False, at=t_sain)
-    annotate(fautif, v_fautif, True, at=now)
+    # La régression d'abord : si le service est injoignable, aucune annotation n'est créée.
     set_scenario(fautif, "regression", True, {"mode": mode, "version": v_fautif})
+    annotate(sain, v_sain, False, at=t_sain, extra_tags=(DEPLOY_MYSTERY_TAG,))
+    annotate(fautif, v_fautif, True, at=now, extra_tags=(DEPLOY_MYSTERY_TAG,))
     hm = lambda ts: time.strftime("%H:%M", time.localtime(ts))  # noqa: E731
     secret = (f"deploy-mystery : déploiement fautif = {fautif} {v_fautif} à {hm(now)} "
               f"(régression {mode} : {REGRESSION_MODES[mode]}) ; "
@@ -225,8 +230,10 @@ def deploy_mystery(ecart_min: float = 3.0) -> str:
               f"({'après' if fautif_en_premier else 'avant'} le fautif)")
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     MYSTERY_FILE.write_text(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {secret}\n", encoding="utf-8")
+    ecart_txt = f"{ecart_min:g}"
     return ("Deux déploiements ont eu lieu (annotations Grafana « deploy »). "
             "À vous de trouver lequel pose problème ! (formateur : `chaos reveal`)\n"
+            f"Attendez {ecart_txt} minutes avant d'ouvrir Grafana : les deux annotations seront alors visibles.\n"
             + start_timer("deploy-mystery"))
 
 
@@ -269,7 +276,20 @@ def reset() -> str:
     MYSTERY_FILE.unlink(missing_ok=True)
     TIMER_FILE.unlink(missing_ok=True)
     lines.append("  chronomètre remis à zéro")
+    lines.append("  " + delete_mystery_annotations())
     return "Reset :\n" + "\n".join(lines)
+
+
+def delete_mystery_annotations() -> str:
+    """Supprime les annotations posées par `deploy-mystery` (y compris celle placée dans le futur)."""
+    try:
+        with httpx.Client(base_url=GRAFANA_URL, auth=GRAFANA_AUTH, timeout=5) as client:
+            found = client.get("/api/annotations", params={"tags": DEPLOY_MYSTERY_TAG, "limit": 1000}).raise_for_status().json()
+            for a in found:
+                client.delete(f"/api/annotations/{a['id']}").raise_for_status()
+    except httpx.HTTPError as exc:
+        return f"annotations deploy-mystery : non supprimées (Grafana injoignable : {type(exc).__name__})"
+    return f"annotations deploy-mystery supprimées : {len(found)}"
 
 
 def status() -> str:

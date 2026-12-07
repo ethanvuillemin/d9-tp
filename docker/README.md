@@ -88,6 +88,7 @@ docker compose ps        # la colonne IMAGE affiche :solution
 | tout supprimer, images comprises | `docker compose down --rmi all -v` |
 | journée Elastic (Kibana sur http://localhost:5601) | `docker compose -f compose.yml -f compose.elastic.yml up -d` |
 | activer l'anonymisation des logs (jour 2) | `docker compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector` |
+| réappliquer le masquage après avoir modifié la règle | `docker compose -f compose.yml -f compose.anonymisation.yml up -d --force-recreate otel-collector` |
 | revenir au collecteur d'origine | `docker compose up -d otel-collector` |
 
 ## Dépannage

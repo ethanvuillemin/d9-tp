@@ -2,6 +2,9 @@
 # personnelles des logs avant de les envoyer à Grafana.
 #
 # Activer :  docker compose -f compose.yml -f compose.anonymisation.yml up -d otel-collector
+# Réappliquer après avoir modifié otel/collector-anonymisation.yaml (sinon compose
+#            répond « Running » et le collecteur ne relit pas sa configuration) :
+#            docker compose -f compose.yml -f compose.anonymisation.yml up -d --force-recreate otel-collector
 # Revenir :  docker compose up -d otel-collector
 #
 # Attention : un `docker compose up -d` lancé ensuite SANS cette surcouche remet

@@ -111,6 +111,8 @@ docker compose run --rm chaos deploy gateway 1.5.0 --bad     # déploiement faut
 
 Tous les ateliers du jour 2 se font en variante `solution`. Commandes depuis `docker\` (ou `podman\`, en remplaçant `docker` par `podman`).
 
+> **Podman : ajouter `--no-deps`** à toute commande `podman compose up -d <service>` (relance de `documents`, activation et retour arrière de la surcouche d'anonymisation). Lors des tests (Podman 4.9 + docker-compose), chaque `up -d <service>` recréait aussi `lgtm` ou `postgres`, ce qui efface toutes les données de Grafana. Non vérifié sous Podman Desktop Windows : à tester la veille sur un poste Podman.
+
 **Règle d'or : `reveal` AVANT `reset`.** `reveal` affiche la réponse et arrête le chronomètre ; `reset` efface la réponse et le chronomètre.
 
 ### Chronomètre
@@ -138,7 +140,11 @@ docker compose run --rm chaos reset
 
 - Deux services distincts tirés parmi gateway, dossiers et documents, chacun avec une version plausible (ex. `2.4.0`, `1.8.0`). L'un est sain, l'autre active une **régression silencieuse** (+300 ms sur toutes les routes, ou 5 % d'erreurs 500). La sortie dit seulement « deux déploiements ont eu lieu ».
 - Deux **annotations** Grafana (tags `deploy`, `<service>`, `<version>`), à 3 minutes d'écart (`--ecart N` pour changer). La régression démarre au lancement de la commande. Pour ne rien faire attendre, l'annotation saine est soit antidatée de 3 min (si elle précède le fautif), soit posée 3 min dans le futur (si elle le suit : elle apparaît sur les dashboards quand l'heure est atteinte). L'ordre est tiré au hasard.
+- Conséquence : quand le fautif passe en premier, il est seul visible pendant 3 minutes. La commande demande donc d'attendre `--ecart` minutes avant d'ouvrir Grafana ; le cahier le rappelle.
 - `status` masque les scénarios actifs ; `reveal` donne la réponse ; elle est stockée dans le même fichier que `mystery`.
+- `reset` supprime les annotations créées par `deploy-mystery` (tag `deploy-mystery`), y compris celle posée dans le futur : un second essai ne récupère pas les traits du premier. Les annotations de `deploy` (sans `-mystery`) ne sont pas touchées.
+- La régression est activée avant les annotations : si un service est injoignable, la commande échoue sans rien créer.
+- Ce que les participants mesurent (tests du 7 déc.) : avec 5 % de 500 sur la gateway, taux 5xx sur 5 min ≈ 4,5 %, p95 inchangé, burn rate 1 h ≈ 3,3 au bout de 5 min (il n'atteint 10 qu'après une heure de régression), alerte [Bonne] muette. Si le fautif est `dossiers` ou `documents` en mode erreurs, la gateway ne voit presque rien : ses retries absorbent les 500. Bon sujet de débrief.
 
 ### Atelier 4 : anonymisation (zéro donnée personnelle)
 
@@ -154,7 +160,11 @@ docker compose run --rm chaos reset
    ```yaml
              - replace_pattern(log.body, "client [^,]+,", "client ***,")
    ```
-   puis relancer la même commande `up -d` avec la surcouche. Résultat : « Dossier ND-… consulté (client ***, ***@***, ** ** ** ** **) ».
+   puis réappliquer la surcouche **avec `--force-recreate`** : sans lui, compose répond `Running` (la configuration compose n'a pas changé) et le collecteur ne relit pas son fichier.
+   ```powershell
+   docker compose -f compose.yml -f compose.anonymisation.yml up -d --force-recreate otel-collector
+   ```
+   Résultat : « Dossier ND-… consulté (client ***, ***@***, ** ** ** ** **) ».
 5. **Retour arrière** :
    ```powershell
    docker compose up -d otel-collector
@@ -164,7 +174,7 @@ docker compose run --rm chaos reset
 Autres données client qui passent encore, même avec la surcouche (pour la discussion) :
 
 - **Logs** : `recherche de dossiers` porte l'attribut `terme`, qui contient le texte recherché, souvent un nom de client (le générateur de charge cherche « Vasselot », « Trémaud »…). Non masqué.
-- **Traces** (le processor ne touche que les logs) : l'attribut `dossier.query` du span `search` (le terme recherché) ; l'URL des spans HTTP (`?q=Vasselot`), au minimum `url.full` du span client httpx de la gateway vers `dossiers`. Les requêtes SQL (`db.statement` / `db.query.text`) contiennent des `%s`, pas les valeurs (l'instrumentation psycopg ne capture pas les paramètres par défaut), et les commandes Redis sont assainies (`SET ? ?`).
+- **Traces** (le processor ne touche que les logs) : l'attribut `dossier.query` du span `search` (le terme recherché) ; l'URL des spans HTTP : `url.full` du span client httpx de la gateway vers `dossiers` (`…/dossiers/recherche?q=Vasselot&limit=20`), et `url.query` des spans serveur de la gateway (`q=Vasselot`) et de `dossiers` (`q=Vasselot&limit=20`). Les requêtes SQL (`db.statement` / `db.query.text`) contiennent des `%s`, pas les valeurs (l'instrumentation psycopg ne capture pas les paramètres par défaut), et les commandes Redis sont assainies (`SET ? ?`).
 - La surcouche n'est pas combinable telle quelle avec la surcouche Elastic (les deux remplacent la config du collecteur) ; `collector-elastic.yaml` garde l'ancienne méthode (ligne à décommenter).
 
 ---
